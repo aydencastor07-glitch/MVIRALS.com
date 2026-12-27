@@ -47,7 +47,7 @@ for k in ('cheater', 'behind', 'notme', 'name', 'his', 'hundred', 'tape'): put(w
 for at in (T['cheater']['start'], T['out']['start'], T['name']['start'] + (22.68 - 19.88) / TEMPO): put(thud(), at, .45)
 wv.write(f'{A}/fx.wav', SR, (np.clip(fx, -1, 1) * 32767).astype(np.int16))
 sound.bed(f'{A}/src.wav', f'{A}/bed.wav', total)
-fc = ('[0]acompressor=threshold=-20dB:ratio=3.5:attack=4:release=90:makeup=3,asplit=2[v][k];[1]volume=-9dB[m];[m][k]sidechaincompress=threshold=0.04:ratio=3:attack=25:release=320[d];'
-      '[v]aformat=channel_layouts=stereo[vs];[2]aformat=channel_layouts=stereo[f];[vs][d][f]amix=inputs=3:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=8,alimiter=limit=0.87')
+fc = ('[0]acompressor=threshold=-24dB:ratio=5:attack=3:release=80:makeup=4,equalizer=f=2800:t=q:w=1:g=3,alimiter=limit=0.7:level=false,volume=2dB,asplit=2[v][k];[1]volume=-17dB[m];[m][k]sidechaincompress=threshold=0.04:ratio=3:attack=25:release=320[d];'
+      '[v]aformat=channel_layouts=stereo[vs];[2]aformat=channel_layouts=stereo[f];[vs][d][f]amix=inputs=3:normalize=0,loudnorm=I=-11:TP=-1.5:LRA=6,alimiter=limit=0.80:level=false')
 subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', f'{A}/v_raw.wav', '-i', f'{A}/bed.wav', '-i', f'{A}/fx.wav', '-filter_complex', fc, '-ar', str(SR), OUT], check=True)
 print('total', round(total, 2)); [print(k, v['start'], v['end']) for k, v in T.items()]

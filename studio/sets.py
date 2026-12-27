@@ -87,7 +87,7 @@ def lamp(loc, k=1.0):
 
 def living():
     """Couch at (0,1.5) facing -Y; door in the right-hand wall; window back left."""
-    wall = mat('wallp', (.075, .115, .16), .85, bump=.10, bump_scale=60); tr = mat('trim', (0, 0, 0)); wain = mat('wain', (.11, .15, .19), .55)
+    wall = mat('wallp', (.075, .115, .16), .85, bump=.10, bump_scale=60); tr = mat('trim', (.62, .59, .54), .5); wain = mat('wain', (.11, .15, .19), .55)
     box('floor', (6, 6.5, .04), planks('oak', (.24, .115, .05)), (0, -.6, -.02), bevel=0)
     for n, s, l in (('b', (6, .1, 3), (0, 2.15, 1.5)), ('l', (.1, 6.6, 3), (-2.6, -.8, 1.5)), ('r', (.1, 6.6, 3), (2.7, -.8, 1.5)), ('f', (6, .1, 3), (0, -3.8, 1.5))): box('w' + n, s, wall, l, bevel=0)
     box('ceil', (6, 6.6, .1), mat('ceil', (.36, .35, .34), .9), (0, -.8, 2.75), bevel=0)
@@ -106,7 +106,7 @@ def living():
     for dx, dz, sx, sz in ((-.48, 0, .08, 1.24), (.48, 0, .08, 1.24), (0, .60, 1.08, .09), (0, -.60, 1.20, .09), (0, 0, .035, 1.12), (0, 0, .92, .035)): box('wf', (sx, .08, sz), tr, (wx + dx, 2.06, wz + dz), bevel=.012)
     cur = mat('curtain', (.24, .045, .06), .9, bump=.3, bump_scale=200)
     for s in (-1, 1): tube('curtain', [[((wx + s * (.50 + .05 * i), 2.0 + .03 * (i % 2), 2.42), 1), ((wx + s * (.50 + .05 * i), 2.0, 1.5), 1), ((wx + s * (.52 + .055 * i), 2.0 + .02 * (i % 2), .35), 1.1)] for i in range(6)], .036, cur)
-    tube('rod', [[((wx - .9, 1.98, 2.44), 1), ((wx, 1.98, 2.44), 1), ((wx + .9, 1.98, 2.44), 1)]], .014, mat('brass', (0, 0, 0)))
+    tube('rod', [[((wx - .9, 1.98, 2.44), 1), ((wx, 1.98, 2.44), 1), ((wx + .9, 1.98, 2.44), 1)]], .014, mat('brass', (.75, .50, .20), .28, 1))
     picture(-.42, 2.08, 1.70, .56, .72, (.10, .13, .30)); picture(.30, 2.08, 1.82, .50, .42, (.42, .20, .09), art='hills'); picture(.32, 2.08, 1.36, .36, .30, (.06, .20, .20), art='hills')
     ls, shade = lamp((1.50, 1.72, 0))
     ls += [light('AREA', (1.9, -2.6, 2.4), 62, (1, .76, .54), 1.3, (0, .3, 1.1)), light('AREA', (-2.2, -.2, 2.3), 55, (.34, .48, 1), .9, (0, .6, .9)), light('AREA', (-1.6, -2.9, 1.7), 13, (.5, .58, 1), 1.6, (0, .3, 1.1))]
@@ -116,7 +116,7 @@ def living():
 
 def hallway(col=(.20, .045, .03), ajar=0.0):
     """Corridor along Y, door at y=2.4 facing -Y, open at the camera end."""
-    wall = mat('hall', (.17, .13, .085), .85, bump=.1, bump_scale=60); tr = mat('trim', (0, 0, 0))
+    wall = mat('hall', (.17, .13, .085), .85, bump=.1, bump_scale=60); tr = mat('trim', (.62, .59, .54), .5)
     box('floor', (6, 9, .04), planks('oak', (.24, .115, .05)), (0, -1.5, -.02), bevel=0)
     for x in (-1.15, 1.15):
         box('hw', (.1, 9, 3), wall, (x * 1.045, -1.5, 1.5), bevel=0); box('hs', (.035, 9, .16), tr, (x * .985, -1.5, .08), bevel=.01); box('hr', (.045, 9, .05), tr, (x * .985, -1.5, .95), bevel=.012)

@@ -31,8 +31,15 @@ def _material(name, base, skin=False, alpha=False):
         return t
     c, n, s = img('color', False), img('normal', True), img('specular', True)
     L.new(c.outputs['Color'], b.inputs['Base Color'])
+    if skin:                                     # the mouth interior sits in one corner of the head texture: lift it
+        uv = N.new('ShaderNodeUVMap'); sp = N.new('ShaderNodeSeparateXYZ'); L.new(uv.outputs[0], sp.inputs[0])
+        u, v = N.new('ShaderNodeMath'), N.new('ShaderNodeMath'); u.operation = v.operation = 'LESS_THAN'; L.new(sp.outputs[0], u.inputs[0]); L.new(sp.outputs[1], v.inputs[0]); u.inputs[1].default_value = .20; v.inputs[1].default_value = .42
+        ma = N.new('ShaderNodeMath'); ma.operation = 'MULTIPLY_ADD'; k = N.new('ShaderNodeMath'); k.operation = 'MULTIPLY'; L.new(u.outputs[0], k.inputs[0]); L.new(v.outputs[0], k.inputs[1]); L.new(k.outputs[0], ma.inputs[0]); ma.inputs[1].default_value = 1.6; ma.inputs[2].default_value = 1
+        g = N.new('ShaderNodeVectorMath'); g.operation = 'SCALE'; L.new(c.outputs['Color'], g.inputs[0]); L.new(ma.outputs[0], g.inputs['Scale']); L.new(g.outputs[0], b.inputs['Base Color'])
     if alpha:
-        L.new(c.outputs['Alpha'], b.inputs['Alpha'])
+        lp = N.new('ShaderNodeLightPath'); inv = N.new('ShaderNodeMath'); inv.operation = 'MULTIPLY_ADD'; inv.inputs[1].default_value = -.85; inv.inputs[2].default_value = 1
+        al = N.new('ShaderNodeMath'); al.operation = 'MULTIPLY'; L.new(lp.outputs['Is Shadow Ray'], inv.inputs[0]); L.new(inv.outputs[0], al.inputs[0]); L.new(c.outputs['Alpha'], al.inputs[1])
+        L.new(al.outputs[0], b.inputs['Alpha'])                 # hair cards barely shade the scalp under them
         b.inputs['Roughness'].default_value = .5
     if n:
         nm = N.new('ShaderNodeNormalMap')
@@ -180,7 +187,7 @@ class Actor:
         L.new(c, b.inputs['Base Color'])
 
     # ---------- performance ----------
-    def play(self, clip, start=1, offset=0, length=60, step=2, folder='static', adjust=None, speed=1.0):
+    def play(self, clip, start=1, offset=0, length=60, step=2, folder='static', adjust=None, speed=1.0, loop=False):
         """Bake a Rocketbox mocap clip onto this avatar, matching bone orientations
         because clips and avatars do not share a rest pose."""
         rel = f'Assets/Animations/all_animations_max_motextr_{folder}/{clip}.max.fbx'
@@ -207,13 +214,16 @@ class Actor:
             a = adjust.get(name.replace('Bip01 ', ''))
             if a:
                 a = a(fr) if callable(a) else a
-                q = q @ Euler([math.radians(v) for v in a]).to_quaternion()
+                q = q @ Euler([math.radians(v) for v in (a[0], a[2], a[1])]).to_quaternion()
             return q
-        f0 = src.animation_data.action.frame_range[0] + offset
+        f0 = src.animation_data.action.frame_range[0] + offset; span = int(src.animation_data.action.frame_range[1] - src.animation_data.action.frame_range[0])
+        if loop: sc.frame_set(int(f0 - offset)); stride = src.matrix_world @ src.pose.bones['Bip01 Pelvis'].head; sc.frame_set(int(f0 - offset + span)); stride = (src.matrix_world @ src.pose.bones['Bip01 Pelvis'].head) - stride; stride.z = 0
         for i in range(0, length + 1, step):
-            sc.frame_set(int(f0 + i * speed)); vl.update()
+            u = int(offset + i * speed); laps = u // span if loop else 0
+            sc.frame_set(int(f0 - offset + (u % span if loop else u))); vl.update()
             fr = start + i
             loc, rot, _ = src.matrix_world.decompose()
+            if laps: loc = loc + stride * laps
             self.arm.location, self.arm.rotation_quaternion = loc, rot
             self.arm.keyframe_insert('location', frame=fr); self.arm.keyframe_insert('rotation_quaternion', frame=fr)
             M = {}
@@ -240,6 +250,83 @@ class Actor:
                 M[b.name] = base @ basis
         for o in obs: bpy.data.objects.remove(o, do_unlink=True)
         sc.frame_set(here)
+
+    # ---------- hands ----------
+    def _axes(self, side):
+        """Rest-pose finger direction and palm normal of a hand, armature space."""
+        B = self.arm.data.bones; p = f'Bip01 {side} '
+        h, m, i, l = (B[p + n].matrix_local.translation for n in ('Hand', 'Finger2', 'Finger1', 'Finger4'))
+        f = (m - h).normalized(); k = i - l; k = (k - f * k.dot(f)).normalized(); n = f.cross(k)
+        w = self.arm.matrix_world.to_3x3()
+        if (w @ n).z > 0: n.negate()
+        return f, n
+
+    @staticmethod
+    def _basis(f, n):
+        f = Vector(f).normalized(); n = Vector(n); n = (n - f * n.dot(f)).normalized()
+        return Matrix((f, n, f.cross(n))).transposed()
+
+    def reach(self, side, target, frames, elbow=(0, 0, -1)):
+        """Two-bone IK over baked keys. target(frame) -> (wrist, finger_dir, palm_normal, weight) in world space."""
+        sc = bpy.context.scene; here = sc.frame_current; pb = self.arm.pose.bones
+        names = [f'Bip01 {side} ' + n for n in ('UpperArm', 'Forearm', 'Hand')]
+        rest = [self.arm.data.bones[n].matrix_local for n in names]
+        rel = [self.arm.data.bones[n].parent.matrix_local.inverted() @ self.arm.data.bones[n].matrix_local for n in names]
+        R0 = self._basis(*self._axes(side)); prev = {}; out = []; short = {}
+        for fr in frames:
+            t = target(fr)
+            if t is None or t[3] <= 0: continue
+            sc.frame_set(int(fr)); bpy.context.view_layer.update()
+            inv = self.arm.matrix_world.inverted(); r3 = inv.to_3x3().normalized()
+            U, F, H = (pb[n].matrix.copy() for n in names); par = pb[names[0]].parent.matrix.copy()
+            S, E, W = U.translation, F.translation, H.translation
+            w = t[3]; T = W.lerp(inv @ Vector(t[0]), w)
+            a, b = (E - S).length, (W - E).length; u = T - S; over = u.length - (a + b) * .995; short[fr] = over * self.arm.matrix_world.to_scale().x if w > .99 else 0; d = max(abs(a - b) * 1.02, min(u.length, (a + b) * .995)); u.normalize(); T = S + u * d
+            ca = (a * a + d * d - b * b) / (2 * a * d); pole = (E - S).normalized() * .5 + r3 @ Vector(elbow); pole = (pole - u * pole.dot(u)).normalized()
+            E2 = S + u * ca * a + pole * math.sqrt(max(0, 1 - ca * ca)) * a
+            q1 = (E - S).rotation_difference(E2 - S); q2 = (q1 @ (W - E)).rotation_difference(T - E2) @ q1
+            qh = (r3 @ self._basis(t[1], t[2]) @ R0.transposed()).to_quaternion() @ rest[2].to_quaternion()
+            q0 = q2 @ H.to_quaternion()
+            if q0.dot(qh) < 0: qh.negate()
+            want = [q1 @ U.to_quaternion(), q2 @ F.to_quaternion(), q0.slerp(qh, w)]
+            P = par.to_quaternion(); res = []
+            for n, rl, q in zip(names, rel, want):
+                bq = ((P @ rl.to_quaternion()).inverted() @ q).normalized()
+                if n in prev and prev[n].dot(bq) < 0: bq.negate()
+                prev[n] = bq; res.append((n, bq)); P = q
+            out.append((fr, res))
+        bad = {f: round(v, 3) for f, v in short.items() if v > .008}
+        if bad: print(f'REACH {self.name} {side}: {len(bad)}/{len(short)} frames too far, worst', max(bad.values()), 'm at frame', max(bad, key=bad.get), flush=True)
+        for fr, res in out:
+            for n, q in res: pb[n].rotation_quaternion = q; pb[n].keyframe_insert('rotation_quaternion', frame=fr)
+        sc.frame_set(here)
+
+    def grip(self, side, curl, frame=None):
+        """Finger pose, degrees. curl = one number, or {finger: number | (base, middle, tip)}, 0 = thumb.
+        A thumb triple is (opposition, base flex, tip flex): opposition swings it to the palm side."""
+        f0, n = self._axes(side); B = self.arm.data.bones; p = f'Bip01 {side} Finger'
+        k = B[p + '1'].matrix_local.translation - B[p + '4'].matrix_local.translation; k = (k - f0 * k.dot(f0)).normalized()
+        for i in range(5):
+            c = curl.get(i, 0) if isinstance(curl, dict) else curl * (.45 if i == 0 else 1)
+            c = c if isinstance(c, tuple) else ((0, c, c) if i == 0 else (c, c, c))
+            d = (B[f'{p}{i}1'].matrix_local.translation - B[f'{p}{i}'].matrix_local.translation).normalized(); flex = d.cross(n).normalized()
+            for j, tail in enumerate(('', '1', '2')):
+                name = f'{p}{i}{tail}'
+                if name not in B: continue
+                pb = self.arm.pose.bones[name]; pb.rotation_mode = 'QUATERNION'; r3 = B[name].matrix_local.to_3x3().inverted()
+                if i == 0: q = Quaternion(k.cross(n), math.radians(c[0])) @ Quaternion(flex, math.radians(c[1] * .5)) if j == 0 else Quaternion(flex, math.radians(c[j]))
+                else: q = Quaternion(flex, math.radians(c[j]))
+                pb.rotation_quaternion = q = Quaternion(r3 @ q.axis, q.angle)
+                if frame is None:
+                    for fc in self._curves():
+                        if fc.data_path == f'pose.bones["{name}"].rotation_quaternion':
+                            for kp in fc.keyframe_points: kp.co.y = kp.handle_left.y = kp.handle_right.y = q[fc.array_index]
+                pb.keyframe_insert('rotation_quaternion', frame=frame if frame is not None else bpy.context.scene.frame_current)
+
+    def _curves(self):
+        ac = self.arm.animation_data.action
+        if hasattr(ac, 'fcurves'): return list(ac.fcurves)
+        return [fc for l in ac.layers for st in l.strips for bag in st.channelbags for fc in bag.fcurves]
 
     def face(self, frame, **vals):
         """Key ARKit blendshapes by short name, e.g. JawOpen=.6, EyeWide=1 (both sides)."""

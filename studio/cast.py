@@ -41,3 +41,16 @@ def courier(name='guy'):
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index == oi and (mw @ f.calc_center_median()).z > eye.z + .035], context='FACES')
     bm.to_mesh(g.mesh.data); bm.free()
     return g
+
+
+def teacher(name='prof'):
+    """Mr. Hale: grey hair, tweed jacket. The scalp paint is lifted to match his hair cards."""
+    import numpy as np
+    from PIL import Image
+    p = Actor(name, 'Male_Adult_03'); out = f'{HERE}/build/teacher_head.png'; t = p.mats['head'].node_tree.nodes['color']
+    if not os.path.exists(out):
+        im = Image.open(bpy.path.abspath(t.image.filepath)).convert('RGB'); a = np.asarray(im).astype(float) / 255; h, w, _ = a.shape; y, x = np.mgrid[0:h, 0:w] / h
+        sat = a.max(2) - a.min(2); m = np.clip((.62 - y) / .10, 0, 1) * np.clip((.30 - sat) / .10, 0, 1) * np.clip((np.hypot(x - .5, (y - .30) * .9) - .16) / .05, 0, 1)
+        a = a * (1 - m[..., None]) + (a * .45 + np.array([.66, .58, .52]) * .55) * m[..., None]; Image.fromarray((a * 255).clip(0, 255).astype('uint8')).save(out)
+    t.image = bpy.data.images.load(out, check_existing=True)
+    return p
