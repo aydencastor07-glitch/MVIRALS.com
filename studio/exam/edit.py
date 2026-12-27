@@ -24,7 +24,7 @@ def caption(im, t):
     d.text((p[0], p[1] + size * .06), s, font=f, anchor='mm', fill=(0, 0, 0), stroke_width=round(size * .13), stroke_fill=(0, 0, 0)); d.text(p, s, font=f, anchor='mm', fill=col, stroke_width=round(size * .09), stroke_fill=(12, 10, 16))
 
 
-ff = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(A.fps), '-i', '-', '-ss', str(SA / 24), '-t', str((SB - SA) / 24), '-i', A.mix, '-vf', 'eq=contrast=1.07:saturation=1.16:gamma=.97,unsharp=5:5:.45:5:5:0,vignette=PI/12', '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', A.out], stdin=subprocess.PIPE)
+ff = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(A.fps), '-i', '-', '-ss', str(SA / 24), '-t', str((SB - SA) / 24), '-i', A.mix, '-vf', 'colorbalance=rm=-.015:bm=.045:rh=-.01:bh=.04,eq=contrast=1.06:saturation=1.14:gamma=1.09,unsharp=5:5:.45:5:5:0,vignette=PI/12', '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', A.out], stdin=subprocess.PIPE)
 last, miss = None, []
 for f in range(SA, SB, step):
     p = f'{A.frames}/{f:05d}.jpg'
