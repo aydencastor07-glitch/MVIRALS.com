@@ -1,27 +1,33 @@
-"""Fill missing odd frames: motion-interpolate inside a shot where movement is slow, hold the previous frame where it is fast. usage: smooth.py FRAMES_DIR OUT_DIR"""
-import sys, os, re, subprocess, tempfile, shutil
-import numpy as np
-from PIL import Image
-src, out = sys.argv[1:3]; os.makedirs(out, exist_ok=True)
-shots = [(round(float(a) * 24), round(float(b) * 24)) for a, b in re.findall(r"s\d\d=\(([\d.]+), ([\d.]+)\)", open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'film.py')).read())]
+"""Fill missing odd frames by two-way optical flow inside each shot; hold the previous frame where the motion is too fast.
+usage: smooth.py FRAMES_DIR OUT_DIR [s12,s16 = only these shots]   (needs opencv-python-headless)"""
+import sys, os, re, shutil
+import cv2, numpy as np
+src, out = sys.argv[1:3]; os.makedirs(out, exist_ok=True); only = sys.argv[3].split(',') if len(sys.argv) > 3 else None; cv2.setNumThreads(1); LIMIT = 62
+film = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'film.py')).read()
+shots = [(n, round(float(a) * 24), round(float(b) * 24)) for n, a, b in re.findall(r"(s\d\d)=\(([\d.]+), ([\d.]+)\)", film) if not only or n in only]
 P = lambda d, f: f'{d}/{f:05d}.jpg'
-small = lambda p: np.asarray(Image.open(p).convert('L').resize((90, 160), Image.BOX)).astype(float)
-mix = held = real = 0
-for a, b in shots:
-    ev = [f for f in range(a, b) if f % 2 == 0 and os.path.exists(P(src, f))]
+
+
+def middle(a, b):
+    """Halfway frame, and a score: how much the two warped halves disagree."""
+    g = [cv2.createCLAHE(2.0, (8, 8)).apply(cv2.cvtColor(x, cv2.COLOR_BGR2GRAY)) for x in (a, b)]
+    d = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM); d.setFinestScale(1); d.setPatchSize(12); d.setPatchStride(4); d.setGradientDescentIterations(30); d.setVariationalRefinementIterations(8)
+    f, r = d.calc(g[0], g[1], None), d.calc(g[1], g[0], None); h, w = g[0].shape; X, Y = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
+    warp = lambda im, fl, t: cv2.remap(im, X + fl[..., 0] * t, Y + fl[..., 1] * t, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    fm = cv2.GaussianBlur((warp(f, f, -.5) - warp(r, r, -.5)) / 2, (0, 0), 1.5); A, B = warp(a, fm, -.5).astype(np.float32), warp(b, fm, .5).astype(np.float32)
+    df = cv2.GaussianBlur(np.abs(A - B).mean(2), (0, 0), 3); score = np.sort(cv2.resize(df, (90, 160), interpolation=cv2.INTER_AREA).ravel())[-300:].mean()
+    return ((A + B) / 2).clip(0, 255).astype(np.uint8), score
+
+
+for n, a, b in shots:
+    real = mix = held = 0
     for f in range(a, b):
-        if os.path.exists(P(src, f)): shutil.copy(P(src, f), P(out, f)); real += 1
-    odd = [f for f in range(a, b) if f % 2 and not os.path.exists(P(src, f))]
-    if not odd or not ev: continue
-    t = tempfile.mkdtemp()
-    for i, f in enumerate(ev): shutil.copy(P(src, f), f'{t}/i{i:04d}.jpg')
-    if len(ev) > 3: subprocess.run(['ffmpeg', '-v', 'error', '-y', '-framerate', '12', '-i', f'{t}/i%04d.jpg', '-vf', 'minterpolate=fps=24:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1:scd=none', '-q:v', '2', '-start_number', '0', f'{t}/o%04d.jpg'], check=True)
-    for f in odd:
-        k = (f - ev[0]); o = f'{t}/o{k:04d}.jpg'; p, n = f - 1, f + 1
-        if p in ev and n in ev and os.path.exists(o):
-            A, B, O = small(P(src, p)), small(P(src, n)), small(o); d = np.sort(np.abs(A - B).ravel())[-300:].mean(); e = np.maximum(np.minimum(A, B) - O, O - np.maximum(A, B)).clip(0); q = np.sort(e.ravel())[-300:].mean()
-            if d < 34 and q < 9: shutil.copy(o, P(out, f)); mix += 1; continue
-        s = p if p in ev else n if n in ev else None
-        if s is not None: shutil.copy(P(src, s), P(out, f)); held += 1
-    shutil.rmtree(t)
-print('real', real, 'interpolated', mix, 'held', held)
+        s, p, q = P(src, f), P(src, f - 1), P(src, f + 1)
+        if os.path.exists(s): shutil.copy(s, P(out, f)); real += 1; continue
+        pe, qe = os.path.exists(p) and f - 1 >= a, os.path.exists(q) and f + 1 < b
+        if pe and qe:
+            m, sc = middle(cv2.imread(p), cv2.imread(q))
+            if sc < LIMIT: cv2.imwrite(P(out, f), m, [cv2.IMWRITE_JPEG_QUALITY, 96]); mix += 1; continue
+        if pe or qe: shutil.copy(p if pe else q, P(out, f)); held += 1; print('HELD', n, f)
+        else: print('NO FRAME', n, f)
+    print(n, 'real', real, 'smoothed', mix, 'held', held, flush=True)

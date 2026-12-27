@@ -4,7 +4,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from room import *; from cast import *
 from mathutils import noise
 HERE = os.path.dirname(os.path.abspath(__file__))
-ap = argparse.ArgumentParser(); ap.add_argument('shot'); ap.add_argument('out'); ap.add_argument('--still'); ap.add_argument('--res', type=int, default=540); ap.add_argument('--spp', type=int, default=8); ap.add_argument('--threads', type=int, default=4); ap.add_argument('--part', default='0/1'); ap.add_argument('--dof', action='store_true'); ap.add_argument('--cam', help='x,y,z,tx,ty,tz,lens override for close-up checks'); ap.add_argument('--every', type=int, default=1); ap.add_argument('--check', action='store_true')
+ap = argparse.ArgumentParser(); ap.add_argument('shot'); ap.add_argument('out'); ap.add_argument('--still'); ap.add_argument('--res', type=int, default=540); ap.add_argument('--spp', type=int, default=8); ap.add_argument('--threads', type=int, default=4); ap.add_argument('--part', default='0/1'); ap.add_argument('--frames', help='render only these frame numbers'); ap.add_argument('--dof', action='store_true'); ap.add_argument('--cam', help='x,y,z,tx,ty,tz,lens override for close-up checks'); ap.add_argument('--every', type=int, default=1); ap.add_argument('--check', action='store_true')
 A = ap.parse_args(); FPS = 24
 WORDS = json.load(open(f'{HERE}/words.json'))
 SHOTS = dict(s01=(0, 2.05), s02=(2.05, 3.0), s03=(3.0, 4.05), s04=(4.05, 4.92), s05=(4.92, 6.95), s06=(6.95, 8.38), s07=(8.38, 10.55), s08=(10.55, 11.92), s09=(11.92, 13.42), s10=(13.42, 14.92),
@@ -14,7 +14,7 @@ T0, T1 = SHOTS[A.shot]; F0, F1 = round(T0 * FPS), round(T1 * FPS); N = F1 - F0
 sc = reset(); sc.render.fps = FPS
 V = Vector
 ANGRY = dict(BrowDown=1.9, NoseSneer=1.3, EyeSquint=.5, MouthFrown=1.1, MouthStretch=.5); SHOCK = dict(EyeWide=1.9, BrowInnerUp=1.7, BrowOuterUp=1.2, JawOpen=.75); PLEAD = dict(BrowInnerUp=2, EyeWide=.8, MouthFrown=1.0, MouthStretch=.4)
-SMIRK = dict(MouthSmileLeft=2, MouthSmileRight=1.1, MouthDimpleLeft=1.2, BrowDownLeft=.7, BrowOuterUpRight=1.3, EyeSquint=.9, CheekSquintLeft=1); HAPPY = dict(MouthSmile=2, CheekSquint=1.5, EyeSquint=.6, BrowOuterUp=.5, MouthUpperUp=.5); GUILT = dict(BrowInnerUp=1.9, EyeWide=1.4, MouthStretch=1.1, MouthFrown=.8); SAD = dict(BrowInnerUp=2, MouthFrown=1.4, EyeSquint=.5, MouthShrugLower=.6)
+SMIRK = dict(MouthSmileLeft=2, MouthSmileRight=1.1, MouthDimpleLeft=1.2, BrowDownLeft=.7, BrowOuterUpRight=1.3, EyeSquint=.9, CheekSquintLeft=1); HAPPY = dict(MouthSmile=2.7, CheekSquint=1.5, EyeSquint=.6, BrowOuterUp=.5, MouthUpperUp=.4, JawOpen=.12); GUILT = dict(BrowInnerUp=1.9, EyeWide=1.4, MouthStretch=.2, MouthFrown=.7, MouthPress=.3); SAD = dict(BrowInnerUp=2, MouthFrown=1.4, EyeSquint=.5, MouthShrugLower=.6)
 FOCUS = dict(BrowDown=.7, EyeSquint=.4, EyeLookDown=.8, MouthPress=.5)
 
 
@@ -340,7 +340,7 @@ if A.check: print(A.shot, 'checked', round(time.time() - t_, 1)); sys.exit()
 r = sc.render; r.engine = 'CYCLES'; cy = sc.cycles; cy.samples = A.spp; cy.use_denoising = True; cy.use_adaptive_sampling = True; cy.adaptive_threshold = .04; cy.max_bounces = 5; cy.transparent_max_bounces = 40; cy.denoising_quality = 'FAST'; cy.denoising_prefilter = 'FAST'; cy.diffuse_bounces = 3; cy.glossy_bounces = 2; cy.sample_clamp_indirect = 4; cy.use_fast_gi = False
 r.use_persistent_data = True; r.use_motion_blur = not A.still; r.motion_blur_shutter = .22; r.threads_mode = 'FIXED'; r.threads = A.threads; r.resolution_x, r.resolution_y = A.res, A.res * 16 // 9; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = .25; r.image_settings.file_format = 'JPEG'; r.image_settings.quality = 96
 os.makedirs(A.out, exist_ok=True); i, n = map(int, A.part.split('/'))
-frames = [round(float(t) * FPS) for t in A.still.split(',')] if A.still else [f for f in range(F0, F1) if f % A.every == 0][i::n]
+frames = [int(x) for x in A.frames.split(',') if F0 <= int(x) < F1] if A.frames else [round(float(t) * FPS) for t in A.still.split(',')] if A.still else [f for f in range(F0, F1) if f % A.every == 0][i::n]
 if A.cam:
     v = [float(q) for q in A.cam.split(',')]; c = bpy.data.cameras.new('chk'); o = link(bpy.data.objects.new('chk', c)); sc.camera = o; c.sensor_fit = 'VERTICAL'; c.clip_start = .01; c.lens = v[6]; o.location = v[:3]; o.rotation_euler = (V(v[3:6]) - V(v[:3])).to_track_quat('-Z', 'Y').to_euler()
 print(A.shot, 'built', round(time.time() - t_, 1), flush=True)
