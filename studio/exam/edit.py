@@ -2,7 +2,7 @@
 import sys, os, json, subprocess, argparse
 from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
-ap = argparse.ArgumentParser(); ap.add_argument('frames'); ap.add_argument('mix'); ap.add_argument('out'); ap.add_argument('--fps', type=int, default=24); ap.add_argument('--size', type=int, default=1080); A = ap.parse_args()
+ap = argparse.ArgumentParser(); ap.add_argument('frames'); ap.add_argument('mix'); ap.add_argument('out'); ap.add_argument('--fps', type=int, default=24); ap.add_argument('--size', type=int, default=1080); ap.add_argument('--span', default='0,1056', help='first,last+1 frame for an excerpt'); A = ap.parse_args(); SA, SB = map(int, A.span.split(','))
 W, H = A.size, A.size * 16 // 9; F = ImageFont.truetype(f'{HERE}/../build/caption.ttf', round(W * .088)); step = 24 // A.fps
 COL = dict(milo=(255, 255, 255), prof=(255, 92, 72), jake=(110, 205, 255)); HOT = {'RIPPED', 'CHEATER!', 'MINE!', 'JAKE!', 'NOT', 'HIS', 'REAL', 'OUT!', 'tape?', 'percent!', 'hundred'}
 words = json.load(open(f'{HERE}/words.json')); cues = []
@@ -24,9 +24,9 @@ def caption(im, t):
     d.text((p[0], p[1] + size * .06), s, font=f, anchor='mm', fill=(0, 0, 0), stroke_width=round(size * .13), stroke_fill=(0, 0, 0)); d.text(p, s, font=f, anchor='mm', fill=col, stroke_width=round(size * .09), stroke_fill=(12, 10, 16))
 
 
-ff = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(A.fps), '-i', '-', '-i', A.mix, '-vf', 'eq=contrast=1.07:saturation=1.16:gamma=.97,unsharp=5:5:.45:5:5:0,vignette=PI/6.5', '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', A.out], stdin=subprocess.PIPE)
+ff = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(A.fps), '-i', '-', '-ss', str(SA / 24), '-t', str((SB - SA) / 24), '-i', A.mix, '-vf', 'eq=contrast=1.07:saturation=1.16:gamma=.97,unsharp=5:5:.45:5:5:0,vignette=PI/12', '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', A.out], stdin=subprocess.PIPE)
 last, miss = None, []
-for f in range(0, 1056, step):
+for f in range(SA, SB, step):
     p = f'{A.frames}/{f:05d}.jpg'
     if os.path.exists(p): last = Image.open(p).convert('RGB').resize((W, H), Image.LANCZOS)
     else: miss.append(f)
