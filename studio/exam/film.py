@@ -47,7 +47,8 @@ def ik(a, side, fn, elbow=(0, 0, -1)): a.reach(side, fn, range(F0 - 4, F1 + 5, a
 
 
 def emote(a, *keys):
-    for t, e in keys: a.face(t * FPS, **e)
+    for _ in 0, 1:                       # twice: the second pass also writes the zeros of expressions that only start later
+        for t, e in keys: a.face(t * FPS, **e)
 
 
 def speak(a, seg, strength=1.0): a.say([(w, x, y) for i, _, w, x, y in WORDS if i == seg], FPS, strength)
@@ -92,12 +93,12 @@ PEN = {0: (55, -6, 25), 1: (34, 40, 18), 2: (48, 40, 22), 3: (62, 58, 28), 4: (6
 PINCH = {0: (52, 0, 10), 1: (-4, 8, 4.8), 2: (-8, 8, 4.8), 3: (-8, 8, 4.8), 4: (-8, 2, 1.2)}      # from gripfit.py
 
 
-def hold(fn, sx, y=0, read=True, away=None):
+def hold(fn, sx, y=0, read=True, away=None, out=.175):
     """Pinch the side edge of a page: thumb on the holder's side, fingers flat on the far side.
     sx = edge in page space; read = printed side faces the holder; away(frame) = world offset before contact."""
     k = -1 if read else 1
     def g(f):
-        M = fn(f); r3 = M.to_3x3(); return M @ V((sx * .175, y - .03, k * .040)) + (away(f) if away else V()), r3 @ V((-sx, .22, 0)), r3 @ V((0, 0, -k)), 1
+        M = fn(f); r3 = M.to_3x3(); return M @ V((sx * out, y - .03, k * .040)) + (away(f) if away else V()), r3 @ V((-sx, .22, 0)), r3 @ V((0, 0, -k)), 1
     return g
 
 
@@ -150,7 +151,7 @@ def s02():
         t = f / FPS; X = M(f); r3 = X.to_3x3(); w = V((.02, PH / 2 + .070, .036)); up = 1 - ease(t, 2.05, 2.36)
         return X @ w + V((.10, -.18, .45)) * up, r3 @ V((-.1, -1, 0)), r3 @ V((0, 0, -1)), 1
     ik(p, 'R', hand, (.4, -.3, -1)); p.grip('R', PINCH); mates([(-1, 1), (-1, 0)]); j = jake_(); emote(j, (T0, SMIRK)); room()
-    cam([(2.05, (.95, -1.02, 1.10), (0, -.42, .86), 30), (2.45, (.80, -.98, 1.04), (.02, -.48, .88), 32), (3.0, (1.02, -.50, 1.24), (.04, -.62, 1.16), 29)], shake=.012, fstop=4)
+    cam([(2.05, (1.22, -1.40, 1.30), (-.02, -.36, .99), 27), (2.45, (1.10, -1.36, 1.24), (-.02, -.38, 1.00), 28), (3.0, (1.22, -1.30, 1.30), (-.04, -.44, 1.10), 27)], shake=.012, fstop=4)
 
 
 def s03():
@@ -273,7 +274,7 @@ def s16():
 def s17():
     x, y = MF; m = milo_(x, y, 0, 'm_idle_neutral_01', step=2, adjust={'Head': (0, 0, 3)}); speak(m, 'his', 1.15); emote(m, (T0, dict(BrowOuterUp=.6, MouthSmileLeft=.4)), (27.7, dict(BrowOuterUp=1.1, MouthSmile=.6)), (28.6, dict(SMIRK, EyeSquint=.4))); m.blink(26.8 * FPS)
     k = tw([(26.1, 0.), (26.9, 0.), (27.35, 1.)]); M = lambda f: page((x, y - .30 - .11 * k(f), 1.12 + .15 * k(f)), (0, -.05, 1), (0, -1, .12)); H = halves(M, .003, .6); s = Sheet('ex', props.paint('Jake'), .002);
-    for h, sx, side in (('L', -1, 'R'), ('R', 1, 'L')): anim(s, H[h], h); ik(m, side, hold(H[h], sx, read=False)); m.grip(side, PINCH)
+    for h, sx, side in (('L', -1, 'R'), ('R', 1, 'L')): anim(s, H[h], h); ik(m, side, hold(H[h], sx, y=-.055, read=False, out=.200)); m.grip(side, PINCH)
     mates([(1, 0), (-1, 0), (1, 1), (-1, 1)], look=(x, y, 1.5), mood=dict(BrowInnerUp=1.3, EyeWide=1, JawOpen=.4)); room()
     cam([(26.1, (x + .38, y - 1.55, 1.38), (x, y - .1, 1.46), 38), (27.0, (x + .2, y - 1.45, 1.38), (x, y - .1, 1.46), 38), (28.65, (x - .14, y - 1.42, 1.38), (x, y - .2, 1.42), 39)], fstop=5, focus=(x, y - .28, 1.45))
 
@@ -328,16 +329,16 @@ def s24():
 
 
 def s25():
-    ha = lambda k: (lambda f: (2.2 * math.sin(f * .95 + k), 0, 0)); laugh = lambda i: [(42 + .165 * k, dict(MouthSmile=2, MouthDimple=.8, CheekSquint=1.5, EyeSquint=1.2, BrowInnerUp=.4, BrowOuterUp=.3, JawOpen=.62 if (k + i) % 2 else .34)) for k in range(13)]
+    ha = lambda k: (lambda f: (2.2 * math.sin(f * .95 + k), 0, 0)); laugh = lambda i: [(42 + .165 * k, dict(MouthSmile=3.1, CheekSquint=1.7, EyeSquint=.8, MouthUpperUp=.8, BrowOuterUp=.4, JawOpen=.62 if (k + i) % 2 else .34)) for k in range(13)]
     m = milo_(-.29, -1.95, 24, 'm_idle_neutral_02', step=1, adjust={'Spine1': ha(0), 'Head': lambda f: (-5 + 2 * math.sin(f * .95), -6, 3)}); p = prof_(.31, -2.0, -24, 'm_idle_neutral_01', step=1, adjust={'Spine1': ha(1.5), 'Head': lambda f: (-3 + 2 * math.sin(f * .95 + 1.5), 6, -3)}); emote(m, *laugh(0)); emote(p, *laugh(1))
     j = jake_(); emote(j, (T0, dict(MouthSmile=1, BrowInnerUp=2, MouthStretch=.7))); raise_hand(j, 30, 31)
-    mates(look=(0, -.5, 1.2), mood=dict(MouthSmile=1.9, MouthDimple=.6, CheekSquint=1.5, EyeSquint=.8, JawOpen=.45)); room(); cam([(42, (.0, -3.45, 1.46), (0, -1.9, 1.44), 28), (43.99, (.06, -3.95, 1.68), (0, -1.2, 1.26), 23)], fstop=8, focus=(0, -2.1, 1.5))
+    mates(look=(0, -.5, 1.2), mood=dict(MouthSmile=3.2, CheekSquint=1.5, EyeSquint=.8, JawOpen=.45, MouthUpperUp=.3)); room(); cam([(42, (.0, -3.45, 1.46), (0, -1.9, 1.44), 28), (43.99, (.06, -3.95, 1.68), (0, -1.2, 1.26), 23)], fstop=8, focus=(0, -2.1, 1.5))
 
 
 t_ = time.time(); globals()[A.shot]()
 if A.check: print(A.shot, 'checked', round(time.time() - t_, 1)); sys.exit()
 r = sc.render; r.engine = 'CYCLES'; cy = sc.cycles; cy.samples = A.spp; cy.use_denoising = True; cy.use_adaptive_sampling = True; cy.adaptive_threshold = .04; cy.max_bounces = 5; cy.transparent_max_bounces = 40; cy.denoising_quality = 'FAST'; cy.denoising_prefilter = 'FAST'; cy.diffuse_bounces = 3; cy.glossy_bounces = 2; cy.sample_clamp_indirect = 4; cy.use_fast_gi = False
-r.use_persistent_data = True; r.use_motion_blur = not A.still; r.motion_blur_shutter = .45; r.threads_mode = 'FIXED'; r.threads = A.threads; r.resolution_x, r.resolution_y = A.res, A.res * 16 // 9; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = .25; r.image_settings.file_format = 'JPEG'; r.image_settings.quality = 96
+r.use_persistent_data = True; r.use_motion_blur = not A.still; r.motion_blur_shutter = .22; r.threads_mode = 'FIXED'; r.threads = A.threads; r.resolution_x, r.resolution_y = A.res, A.res * 16 // 9; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = .25; r.image_settings.file_format = 'JPEG'; r.image_settings.quality = 96
 os.makedirs(A.out, exist_ok=True); i, n = map(int, A.part.split('/'))
 frames = [round(float(t) * FPS) for t in A.still.split(',')] if A.still else [f for f in range(F0, F1) if f % A.every == 0][i::n]
 if A.cam:

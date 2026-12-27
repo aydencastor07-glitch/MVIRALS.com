@@ -15,6 +15,7 @@ def hero(name='milo'):
     a.swap_head(Actor(name + '_h', 'Male_Adult_07'), out)
     a.round_skull()
     a.outfit((.24, .06, .62), (1.0, .70, .10), skin_gain=(.86, .70, .56))
+    groom.grow(a, 'young', 60000, top=.0014, side=.0014, back=.0014, depth=.0004, comb=(0, -.2, .3), clump=.05, tone=(.05, .035, .028), radius=.000055, seed=5)      # freshly shaved stubble
     return a
 
 
@@ -54,7 +55,7 @@ def teacher(name='prof'):
         sat = a.max(2) - a.min(2); m = np.clip((.62 - y) / .10, 0, 1) * np.clip((.30 - sat) / .10, 0, 1) * np.clip((np.hypot(x - .5, (y - .30) * .9) - .16) / .05, 0, 1)
         a = a * (1 - m[..., None]) + (a * .45 + np.array([.66, .58, .52]) * .55) * m[..., None]; Image.fromarray((a * 255).clip(0, 255).astype('uint8')).save(out)
     t.image = bpy.data.images.load(out, check_existing=True); smooth(p)
-    groom.grow(p, 'receding', 30000, top=.026, side=.013, back=.016, comb=(.45, .90, -.05), clump=.35, thin=.30, tone=(.40, .37, .34)); return p
+    groom.grow(p, 'receding', 34000, top=.021, side=.010, back=.013, comb=(.45, .95, -.20), clump=.70, thin=.10, tone=(.34, .32, .30), radius=.000085); return p
 
 
 def smooth(a):

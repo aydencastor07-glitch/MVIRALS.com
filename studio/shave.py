@@ -37,8 +37,9 @@ mott = G(rng.standard_normal((N, N)), 14 * k); mott /= mott.std()
 pore = G(rng.standard_normal((N, N)), .8); pore /= pore.std()
 stub = np.clip((dist - 10) / 40, 0, 1)
 fill *= (1 + .012 * mott + .016 * pore)[..., None]
-dots = np.clip(pore - 1.1, 0, 1.2) * stub
-fill = fill * (1 - .16 * dots)[..., None] * (1 - stub[..., None] * np.array([.075, .055, .035]))
+hairs = G(rng.standard_normal((N, N)), 1.0); hairs /= hairs.std(); patch = np.clip(1 + .18 * mott, .6, 1.4)
+dots = np.clip(hairs - .75, 0, 1.4) * stub * patch
+fill = fill * (1 - .05 * dots)[..., None] * (1 - (stub * patch)[..., None] * np.array([.30, .24, .17]))
 a = G(keep.astype(np.float32), 7 * k)[..., None]
 a = np.where(keep[..., None], np.clip(a * 2 - 1, 0, 1) ** .6, 0)
 res = im * a + fill * (1 - a)

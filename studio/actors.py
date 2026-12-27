@@ -378,7 +378,7 @@ class Actor:
                 self.__dict__.setdefault('_used', set())
                 if k.name not in self._used:
                     self._used.add(k.name)
-                    k.slider_max = 2
+                    k.slider_max = 5
                     k.value = 0; k.keyframe_insert('value', frame=min(frame, 1))
                 k.value = v; k.keyframe_insert('value', frame=frame)
 
@@ -413,7 +413,7 @@ class Actor:
                 d = (b - a) * q / tot
                 ev.append((v, at, at + d)); at += d
         for v, a, b in ev:
-            k = keys[v]; k.slider_max = 2
+            k = keys[v]; k.slider_max = 5
             pad = min(.07, (b - a) * .7)
             amp = strength * (1.25 if v in ('aa', 'O', 'E') else 1.0)
             for t, x in ((a - pad, 0), ((a + b) / 2, amp), (b + pad, 0)):
