@@ -1,7 +1,7 @@
 """Load Microsoft Rocketbox avatars (MIT licence) and restyle them.
 Set ROCKETBOX to the clone of https://github.com/microsoft/Microsoft-Rocketbox"""
-import bpy, os, glob, math, subprocess, tempfile, io, contextlib, random
-from mathutils import Vector, Matrix
+import bpy, re, os, glob, math, subprocess, tempfile, io, contextlib, random
+from mathutils import Vector, Matrix, Quaternion, Euler
 RB = os.environ.get('ROCKETBOX', '/home/user/microsoft/microsoft-rocketbox')
 
 
@@ -73,8 +73,10 @@ class Actor:
         self.arm.animation_data_clear()
         if self.mesh.data.shape_keys.animation_data:
             self.mesh.data.shape_keys.animation_data_clear()
-        for k in self.keys:
+        for k in list(self.keys):
             k.value = 0
+            if k.name != 'Basis' and not k.name.startswith(('AK_', 'AA_')): self.mesh.shape_key_remove(k)
+        self.keys = self.mesh.data.shape_keys.key_blocks
 
     # ---------- styling ----------
     def attach(self, ob, bone='Bip01 Head'):
@@ -178,7 +180,7 @@ class Actor:
         L.new(c, b.inputs['Base Color'])
 
     # ---------- performance ----------
-    def play(self, clip, start=1, offset=0, length=60, step=2, folder='static'):
+    def play(self, clip, start=1, offset=0, length=60, step=2, folder='static', adjust=None, speed=1.0):
         """Bake a Rocketbox mocap clip onto this avatar, matching bone orientations
         because clips and avatars do not share a rest pose."""
         rel = f'Assets/Animations/all_animations_max_motextr_{folder}/{clip}.max.fbx'
@@ -196,9 +198,20 @@ class Actor:
         self.arm.rotation_mode = 'QUATERNION'
         for pb in self.arm.pose.bones: pb.rotation_mode = 'QUATERNION'
         prev = {}
+        adjust = adjust or {}
+        kids = {b.name: ([b.parent.name] if b.parent else []) for b in self.arm.data.bones}
+
+        def turn(name, fr):
+            """Extra (pitch, yaw, roll) degrees in character space, inherited by child bones."""
+            q = turn(kids[name][0], fr) if kids[name] else Quaternion()
+            a = adjust.get(name.replace('Bip01 ', ''))
+            if a:
+                a = a(fr) if callable(a) else a
+                q = q @ Euler([math.radians(v) for v in a]).to_quaternion()
+            return q
         f0 = src.animation_data.action.frame_range[0] + offset
         for i in range(0, length + 1, step):
-            sc.frame_set(int(f0 + i)); vl.update()
+            sc.frame_set(int(f0 + i * speed)); vl.update()
             fr = start + i
             loc, rot, _ = src.matrix_world.decompose()
             self.arm.location, self.arm.rotation_quaternion = loc, rot
@@ -211,7 +224,9 @@ class Actor:
                     M[b.name] = base
                     continue
                 sm = src.pose.bones[b.name].matrix
-                q = (base.to_quaternion().inverted() @ sm.to_quaternion()).normalized()
+                sq = sm.to_quaternion()
+                if adjust: sq = rot.inverted() @ turn(b.name, fr) @ rot @ sq
+                q = (base.to_quaternion().inverted() @ sq).normalized()
                 if b.name in prev and q.dot(prev[b.name]) < 0: q.negate()
                 prev[b.name] = q
                 basis = q.to_matrix().to_4x4()
@@ -229,7 +244,7 @@ class Actor:
     def face(self, frame, **vals):
         """Key ARKit blendshapes by short name, e.g. JawOpen=.6, EyeWide=1 (both sides)."""
         for k in self.keys:
-            if not k.name.startswith('AK_'): continue
+            if not k.name.startswith('AK_') or 'EyeBlink' in k.name: continue
             short = k.name.split('_', 2)[2]
             v = vals.get(short, vals.get(short.replace('Left', '').replace('Right', ''), 0))
             if v or (k.id_data.animation_data and k.name in getattr(self, '_used', ())):
@@ -239,3 +254,40 @@ class Actor:
                     k.slider_max = 2
                     k.value = 0; k.keyframe_insert('value', frame=min(frame, 1))
                 k.value = v; k.keyframe_insert('value', frame=frame)
+
+    def blink(self, *frames):
+        for k in self.keys:
+            if 'EyeBlink' in k.name:
+                for f in frames:
+                    for d, v in ((-2, 0), (0, 1), (1, 1), (4, 0)):
+                        k.value = v; k.keyframe_insert('value', frame=f + d)
+
+    RULES = [('sh', 'CH'), ('ch', 'CH'), ('th', 'TH'), ('ph', 'FF'), ('ee', 'I'), ('ea', 'I'), ('oo', 'U'), ('ou', 'O'), ('ck', 'KK'), ('wh', 'U'), ('gh', None), ('ll', 'nn'), ('rr', 'RR'), ('tt', 'DD'), ('ss', 'SS'), ('ar', 'aa'),
+             ('a', 'aa'), ('e', 'E'), ('i', 'I'), ('o', 'O'), ('u', 'U'), ('y', 'I'), ('b', 'PP'), ('p', 'PP'), ('m', 'PP'), ('f', 'FF'), ('v', 'FF'), ('t', 'DD'), ('d', 'DD'), ('l', 'nn'), ('n', 'nn'),
+             ('k', 'KK'), ('c', 'KK'), ('g', 'KK'), ('q', 'KK'), ('x', 'KK'), ('s', 'SS'), ('z', 'SS'), ('j', 'CH'), ('r', 'RR'), ('w', 'U'), ('h', None)]
+
+    def say(self, words, fps, strength=1.0):
+        """Lip sync: words = [(text, start_s, end_s)] on the scene clock."""
+        keys = {k.name.split('_')[-1]: k for k in self.keys if k.name.startswith('AA_VI')}
+        ev = []
+        for w, a, b in words:
+            t = re.sub('[^a-z]', '', w.lower())
+            if len(t) > 3 and t.endswith('e'): t = t[:-1]
+            vs = []
+            while t:
+                for g, v in self.RULES:
+                    if t.startswith(g):
+                        if v and (not vs or vs[-1] != v): vs.append(v)
+                        t = t[len(g):]; break
+                else: t = t[1:]
+            wt = [1.7 if v in ('aa', 'E', 'I', 'O', 'U') else 1 for v in vs]
+            tot, at = sum(wt) or 1, a
+            for v, q in zip(vs, wt):
+                d = (b - a) * q / tot
+                ev.append((v, at, at + d)); at += d
+        for v, a, b in ev:
+            k = keys[v]; k.slider_max = 2
+            pad = min(.07, (b - a) * .7)
+            amp = strength * (1.25 if v in ('aa', 'O', 'E') else 1.0)
+            for t, x in ((a - pad, 0), ((a + b) / 2, amp), (b + pad, 0)):
+                k.value = x; k.keyframe_insert('value', frame=t * fps)
