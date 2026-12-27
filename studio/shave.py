@@ -37,7 +37,7 @@ mott = G(rng.standard_normal((N, N)), 14 * k); mott /= mott.std()
 pore = G(rng.standard_normal((N, N)), .8); pore /= pore.std()
 stub = np.clip((dist - 10) / 40, 0, 1)
 fill *= (1 + .012 * mott + .016 * pore)[..., None]
-hairs = G(rng.standard_normal((N, N)), 1.0); hairs /= hairs.std(); patch = np.clip(1 + .18 * mott, .6, 1.4)
+hairs = G(rng.standard_normal((N, N)), 1.0); hairs /= hairs.std(); patch = np.ones((N, N))      # even tone: the two UV halves meet at the top of the skull
 dots = np.clip(hairs - .75, 0, 1.4) * stub * patch
 fill = fill * (1 - .05 * dots)[..., None] * (1 - (stub * patch)[..., None] * np.array([.30, .24, .17]))
 a = G(keep.astype(np.float32), 7 * k)[..., None]
