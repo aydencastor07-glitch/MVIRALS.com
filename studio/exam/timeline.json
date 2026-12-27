@@ -1,0 +1,96 @@
+{
+ "tempo": 1.05,
+ "total": 43.983333333333334,
+ "segments": {
+  "hook": {
+   "voice": "milo",
+   "src": 0.03,
+   "start": 0.0,
+   "end": 3.99
+  },
+  "cheater": {
+   "voice": "prof",
+   "src": 0.26,
+   "start": 4.09,
+   "end": 4.795
+  },
+  "note": {
+   "voice": "milo",
+   "src": 4.86,
+   "start": 4.935,
+   "end": 8.25
+  },
+  "behind": {
+   "voice": "milo",
+   "src": 8.84,
+   "start": 8.41,
+   "end": 10.771
+  },
+  "smirk": {
+   "voice": "jake",
+   "src": 0.48,
+   "start": 10.831,
+   "end": 11.803
+  },
+  "notme": {
+   "voice": "milo",
+   "src": 11.86,
+   "start": 11.963,
+   "end": 13.391
+  },
+  "out": {
+   "voice": "prof",
+   "src": 2.42,
+   "start": 13.451,
+   "end": 14.709
+  },
+  "pieces": {
+   "voice": "milo",
+   "src": 13.94,
+   "start": 14.989,
+   "end": 20.208
+  },
+  "name": {
+   "voice": "milo",
+   "src": 19.88,
+   "start": 20.348,
+   "end": 25.91
+  },
+  "his": {
+   "voice": "milo",
+   "src": 26.17,
+   "start": 26.13,
+   "end": 28.368
+  },
+  "turn": {
+   "voice": "milo",
+   "src": 29.15,
+   "start": 28.718,
+   "end": 31.337
+  },
+  "hundred": {
+   "voice": "milo",
+   "src": 32.33,
+   "start": 31.557,
+   "end": 34.909
+  },
+  "sorry": {
+   "voice": "prof",
+   "src": 5.44,
+   "start": 35.069,
+   "end": 37.352
+  },
+  "hand": {
+   "voice": "milo",
+   "src": 36.22,
+   "start": 37.532,
+   "end": 39.056
+  },
+  "tape": {
+   "voice": "jake",
+   "src": 3.36,
+   "start": 39.276,
+   "end": 41.981
+  }
+ }
+}
