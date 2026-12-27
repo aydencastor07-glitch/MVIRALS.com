@@ -64,7 +64,7 @@ def page(pos, up, normal):
 
 
 def desk(x, y):
-    top = mat('desktop', (.50, .29, .13), .38, coat=.25); st = mat('dsteel', (.10, .11, .13), .35, .8); e = empty('desk', (x, y, 0))
+    top = planks('desktop', (.42, .24, .105), 2.2, .34); st = mat('dsteel', (.10, .11, .13), .35, .8); e = empty('desk', (x, y, 0))
     box('top', (.76, .50, .030), top, (0, -.50, .745), e, .010); box('edge', (.70, .44, .05), st, (0, -.50, .705), e, .008)
     for sx in (-.33, .33):
         for sy in (-.70, -.30): tube('leg', [[((sx, sy, .70), 1), ((sx * 1.04, sy, .35), 1), ((sx * 1.06, sy, .01), 1)]], .014, st, e)
@@ -84,8 +84,10 @@ def books(x, y, z, n, seed, parent=None):
 
 
 def room(empty_desks=(), seats=((-1, 0), (0, 0), (1, 0), (-1, 1), (0, 1), (1, 1), (-1, 2), (0, 2), (1, 2)), detail=True):
-    wall = mat('cwall', (.56, .55, .46), .9, bump=.08, bump_scale=70); low = mat('clow', (.12, .27, .30), .7, bump=.08, bump_scale=70); tr = mat('trim', (.62, .59, .54), .5); D = BACK - FRONT; my = (BACK + FRONT) / 2
+    wall = plaster('cwall', (.60, .57, .47)); low = plaster('clow', (.085, .20, .23), .45); tr = mat('trim', (.62, .59, .54), .5); D = BACK - FRONT; my = (BACK + FRONT) / 2
     box('floor', (7.4, D, .04), planks('cfloor', (.30, .20, .115), 6, .28), (0, my, -.02), bevel=0); box('ceil', (7.4, D, .1), mat('cceil', (.74, .73, .70), .95), (0, my, 3.05), bevel=0)
+    for i in range(13): box('tg', (7.2, .022, .012), mat('tgrid', (.60, .60, .58), .6), (0, FRONT + .12 + i * .78, 2.995), bevel=0)
+    for i in range(10): box('tg', (.022, D, .012), mat('tgrid', (.60, .60, .58), .6), (-3.5 + i * .78, my, 2.995), bevel=0)
     for y, s in ((FRONT, 1), (BACK, -1)): box('wy', (7.4, .1, 3.1), wall, (0, y - .05 * s, 1.5), bevel=0); box('wl', (7.2, .02, 1.0), low, (0, y + .01 * s, .5), bevel=0); box('rail', (7.2, .05, .05), tr, (0, y + .02 * s, 1.02), bevel=.01)
     box('wr', (.1, D, 3.1), wall, (WR + .05, my, 1.5), bevel=0); box('wrl', (.02, D, 1.0), low, (WR - .01, my, .5), bevel=0); box('rail', (.05, D, .05), tr, (WR - .02, my, 1.02), bevel=.01)
     # window wall: piers between four tall windows
@@ -97,8 +99,7 @@ def room(empty_desks=(), seats=((-1, 0), (0, 0), (1, 0), (-1, 1), (0, 1), (1, 1)
         for dy in (-.85, 0, .85): box('wf', (.07, .055, 1.7), tr, (WL - .03, y + dy, 1.80), bevel=.008)
         for z in (.98, 1.95, 2.63): box('wf', (.07, 1.7, .055), tr, (WL - .03, y, z), bevel=.008)
         light('AREA', (WL + .06, y, 1.8), 58, (1, .90, .76), 1.5, (0, y, 1.0)).visible_camera = False
-    sky = box('sky', (.02, 26, 9), mat('csky', (.42, .66, 1), 1, emit=1.7), (WL - 7, my, 3), bevel=0); sky.visible_shadow = False; box('lawn', (7, 26, .1), mat('clawn', (.10, .24, .05), 1, bump=1, bump_scale=30), (WL - 3.8, my, -.3), bevel=0)
-    s = light('SUN', (0, 0, 5), 5.5, (1, .80, .54), .03); s.rotation_euler = (Vector((1, .32, -.72))).to_track_quat('-Z', 'Y').to_euler()
+    s = light('SUN', (0, 0, 5), 11, (1, .78, .52), .02); s.rotation_euler = (Vector((1, .32, -.72))).to_track_quat('-Z', 'Y').to_euler()
     for y in (-2.4, .6, 3.4):
         for x in (-1.5, 1.5): box('neon', (.28, 1.25, .05), mat('neon', (1, .96, .88), .8, emit=3.2), (x, y, 2.98), bevel=.01)
     for y in (-1.6, 2.6): light('AREA', (0, y, 2.9), 34, (.93, .95, 1), 2.6, (0, y, 0)).visible_camera = False
@@ -126,4 +127,69 @@ def room(empty_desks=(), seats=((-1, 0), (0, 0), (1, 0), (-1, 1), (0, 1), (1, 1)
     box('tt', (1.5, .7, .04), wood, (-1.75, -3.0, .77), bevel=.01); box('tb', (1.4, .6, .7), wood, (-1.75, -3.0, .37), bevel=.01); books(-2.4, -3.05, .79, 6, 3)
     ball('apple', .042, mat('apple', (.55, .02, .02), .25, coat=.6), None, (-1.35, -2.85, .832))
     for c, r_ in seats: desk(c * COL, r_ * ROW)
-    world((.55, .65, .85), .35)
+    outdoors()
+    if detail: clutter(seats)
+
+
+def plaster(name, tone, rough=.82):
+    """Painted wall: roller texture, soft stains, scuffs near the floor."""
+    m = bpy.data.materials.get(name)
+    if m: return m
+    m = mat(name, tone, rough, bump=.35, bump_scale=230); nt = m.node_tree; N, L = nt.nodes, nt.links; b = next(n for n in N if n.type == 'BSDF_PRINCIPLED')
+    g = N.new('ShaderNodeNewGeometry'); n = N.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 1.7; n.inputs['Detail'].default_value = 8; n.inputs['Roughness'].default_value = .65; L.new(g.outputs['Position'], n.inputs['Vector'])
+    z = N.new('ShaderNodeSeparateXYZ'); L.new(g.outputs['Position'], z.inputs[0]); lo = N.new('ShaderNodeMapRange'); L.new(z.outputs[2], lo.inputs[0]); lo.inputs[1].default_value = 0; lo.inputs[2].default_value = .5; lo.inputs[3].default_value = .72; lo.inputs[4].default_value = 1
+    r_ = N.new('ShaderNodeMapRange'); L.new(n.outputs[0], r_.inputs[0]); r_.inputs[1].default_value = .3; r_.inputs[2].default_value = .7; r_.inputs[3].default_value = .86; r_.inputs[4].default_value = 1.07
+    k = N.new('ShaderNodeMath'); k.operation = 'MULTIPLY'; L.new(lo.outputs[0], k.inputs[0]); L.new(r_.outputs[0], k.inputs[1]); v = N.new('ShaderNodeVectorMath'); v.operation = 'SCALE'; v.inputs[0].default_value = tone; L.new(k.outputs[0], v.inputs['Scale']); L.new(v.outputs[0], b.inputs['Base Color']); return m
+
+
+def outdoors():
+    w = bpy.data.worlds.new('w'); bpy.context.scene.world = w; w.use_nodes = True; nt = w.node_tree; b = next(n for n in nt.nodes if n.type == 'BACKGROUND')
+    e = nt.nodes.new('ShaderNodeTexEnvironment'); e.image = bpy.data.images.load(os.path.join(HERE, '..', 'build', 'park.exr')); mp = nt.nodes.new('ShaderNodeMapping'); tc = nt.nodes.new('ShaderNodeTexCoord'); mp.inputs['Rotation'].default_value = (0, 0, R(35))
+    nt.links.new(tc.outputs['Generated'], mp.inputs[0]); nt.links.new(mp.outputs[0], e.inputs[0]); nt.links.new(e.outputs[0], b.inputs[0]); b.inputs[1].default_value = 1.6; w.cycles.sampling_method = 'NONE'
+
+
+def backpack(x, y, col, yaw=0, k=0):
+    e = empty('pack', (x, y, 0)); e.rotation_euler = (R(-9), 0, R(yaw)); m = mat(f'pk{k}', col, .85, bump=.6, bump_scale=900); d = mat('pkd', (.02, .02, .025), .7)
+    sq = lambda w, dp: (lambda v: Vector((math.copysign(abs(v.x / w) ** .55 * w, v.x), math.copysign(abs(v.y / dp) ** .6 * dp, v.y), v.z)))
+    lathe('pb', [(.02, 0), (.145, .005), (.155, .08), (.150, .26), (.125, .37), (.07, .42), (.005, .43)], m, e, sy=.62, warp=sq(.155, .1)); o = lathe('pp', [(.01, 0), (.10, .005), (.108, .06), (.10, .15), (.07, .19), (.005, .20)], m, e, (0, -.075, .03), sy=.45, warp=sq(.108, .05))
+    tube('zip', [[((-.10, -.128, .16), 1), ((0, -.135, .215), 1), ((.10, -.128, .16), 1)]], .0035, d, e); tube('hd', [[((-.03, .04, .42), 1), ((0, .04, .475), 1), ((.03, .04, .42), 1)]], .007, d, e)
+    for s in (-1, 1): tube('st', [[((s * .06, .09, .38), 1), ((s * .09, .15, .25), 1), ((s * .10, .10, .05), 1)]], .014, m, e)
+
+
+def clutter(seats):
+    """Everything a used classroom has lying around."""
+    rnd = random.Random(12); cols = [(.30, .03, .03), (.03, .07, .20), (.02, .02, .025), (.04, .16, .09), (.40, .20, .03), (.12, .04, .16)]
+    st = mat('steel', (.6, .6, .6), .25, 1)
+    for i, (c, r_) in enumerate(seats):
+        x, y = c * COL, r_ * ROW
+        if (c, r_) != (0, 0): backpack(x + rnd.choice((-.50, .50)), y - .18, cols[i % 6], rnd.uniform(-40, 40), i % 6)
+        side = rnd.choice((-1, 1)); bx = x + side * .30
+        if i % 3 != 1:
+            wb = mat(f'bot{i%3}', ((.05, .25, .50), (.5, .5, .5), (.02, .30, .25))[i % 3], .25, .6, coat=.4); lathe('bottle', [(.001, 0), (.030, .001), (.032, .01), (.032, .145), (.024, .165), (.019, .17), (.019, .195), (.001, .197)], wb, None, (bx, y - .66, .760), 32); lathe('cap', [(.001, 0), (.0215, 0), (.0215, .026), (.001, .028)], mat('pkd', (.02, .02, .025), .7), None, (bx, y - .66, .946), 32)
+        box('eraser', (.045, .020, .012), mat('eras', (.80, .78, .76), .8), (x - side * .28, y - .60, .767), bevel=.003, rot=(0, 0, rnd.uniform(-1, 1))); box('ersl', (.026, .0206, .0126), mat('ersl', (.05, .15, .45), .6), (x - side * .28, y - .60, .767), bevel=.003, rot=(0, 0, 0)) if False else None
+        a = rnd.uniform(-.4, .4); box('pen2', (.0075, .14, .0075), mat(f'pen{i%3}', cols[(i + 1) % 6], .35, coat=.4), (x - side * .32, y - .45, .765), bevel=.003, rot=(0, 0, a))
+    # radiators under the windows
+    rad = mat('rad', (.62, .61, .57), .4)
+    for wy in (FRONT + 1.2, FRONT + 3.6, FRONT + 6.0, FRONT + 8.4):
+        for i in range(18): box('fin', (.075, .050, .56), rad, (WL + .09, wy - .60 + i * .07, .45), bevel=.018)
+        for z in (.22, .68): tube('rp', [[((WL + .09, wy - .66, z), 1), ((WL + .09, wy, z), 1), ((WL + .09, wy + .68, z), 1)]], .018, rad)
+        # half-drawn roller blind
+        box('blind', (.012, 1.66, .42), mat('blind', (.72, .66, .52), .9, bump=.4, bump_scale=700), (WL + .035, wy, 2.42), bevel=0); tube('bb', [[((WL + .035, wy - .83, 2.205), 1), ((WL + .035, wy, 2.205), 1), ((WL + .035, wy + .83, 2.205), 1)]], .012, rad)
+    # plants and jars on the sills
+    for i, y in enumerate((-2.6, -.2, .5, 2.3, 4.4)):
+        lathe('pot', [(.001, 0), (.045, 0), (.062, .10), (.056, .10), (.050, .085), (.001, .085)], mat(f'pot{i%2}', ((.42, .15, .07), (.70, .68, .62))[i % 2], .8), None, (WL + .08, y, .98), 32); vs, fs = [], []
+        for _ in range(130):
+            an, el = rnd.uniform(0, 6.3), rnd.uniform(.25, 1.45); d = Vector((math.cos(an) * math.cos(el), math.sin(an) * math.cos(el), math.sin(el))); L_ = rnd.uniform(.07, .19); s_ = d.cross(Vector((0, 0, 1))).normalized() * .010; o_ = Vector((WL + .09, y, 1.065)); n = len(vs); vs += [o_, o_ + d * L_ * .5 + s_, o_ + d * L_ - Vector((0, 0, .02)), o_ + d * L_ * .5 - s_]; fs.append((n, n + 1, n + 2, n + 3))
+        mesh('leaf', vs, fs, mat('leafy', (.05, .17, .035), .45), smooth=False)
+    # cork board with pinned pages on the right wall
+    cy_ = 2.25; box('cork', (.02, 1.0, .78), mat('cork', (.36, .20, .09), .95, bump=1, bump_scale=400), (WR - .01, cy_, 1.72), bevel=0) if False else None
+    pc = [(.80, .79, .74), (.85, .72, .30), (.45, .66, .78), (.82, .50, .45), (.62, .76, .52)]
+    for i in range(16):
+        x, z = -3.0 + (i % 8) * .80 + rnd.uniform(-.08, .08), 1.36 + (i // 8) * .28 + rnd.uniform(-.03, .03); box('pin', (.21, .003, .15), mat(f'pp{i%5}', pc[i % 5], .8), (x, BACK - .012, z), bevel=0, rot=(0, R(rnd.uniform(-5, 5)), 0)); ball('tack', .007, mat(f'tk{i%3}', cols[i % 3], .3), None, (x, BACK - .018, z + .065))
+    # back shelf top, bin, sockets, switch
+    for i, x in enumerate((-2.9, -2.2, -1.1, .3, .75)):
+        n = 3 + i % 3
+        for k in range(n): box('stk', (.21 + rnd.uniform(-.02, .02), .27, .028), mat(f'bk{(i + k) % 6}', cols[(i + k) % 6], .6), (x, BACK - .19, 1.003 + k * .029), bevel=.003, rot=(0, 0, rnd.uniform(-.2, .2)))
+    lathe('bin', [(.001, .01), (.12, .01), (.15, .34), (.158, .345), (.146, .34), (.118, .03), (.001, .03)], mat('bin', (.05, .06, .07), .5), None, (2.75, FRONT + .35, 0), 40)
+    for x, y, yw in ((-2.95, BACK - .006, 0), (1.95, BACK - .006, 0)): box('sock', (.085, .010, .085), mat('trimw', (.75, .74, .70), .4), (x, y, .30), bevel=.004)
+    box('switch', (.010, .085, .085), mat('trimw', (.75, .74, .70), .4), (WR - .006, -1.95, 1.25), bevel=.004)

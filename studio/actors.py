@@ -53,9 +53,24 @@ def _material(name, base, skin=False, alpha=False):
         L.new(s.outputs['Color'], mr.inputs['Value'])
         L.new(mr.outputs['Result'], b.inputs['Roughness'])
     if skin:
-        b.inputs['Subsurface Weight'].default_value = .10
-        b.inputs['Subsurface Radius'].default_value = (.012, .004, .002)
-        b.inputs['Subsurface Scale'].default_value = 1
+        def m2(op, x, y, z=None):
+            q = N.new('ShaderNodeMath'); q.operation = op
+            for i_, v_ in enumerate((x, y) if z is None else (x, y, z)):
+                if isinstance(v_, (int, float)): q.inputs[i_].default_value = v_
+                else: L.new(v_, q.inputs[i_])
+            return q.outputs[0]
+        uv2 = N.new('ShaderNodeUVMap'); xy = N.new('ShaderNodeSeparateXYZ'); L.new(uv2.outputs[0], xy.inputs[0])
+        eye = m2('MULTIPLY', m2('MULTIPLY', m2('GREATER_THAN', xy.outputs[0], .20), m2('LESS_THAN', xy.outputs[0], .36)), m2('LESS_THAN', xy.outputs[1], .17)); face = m2('GREATER_THAN', xy.outputs[1], .30)
+        L.new(m2('MULTIPLY', face, .22), b.inputs['Subsurface Weight'])
+        b.inputs['Subsurface Radius'].default_value = (.0090, .0032, .0016); b.inputs['Subsurface Scale'].default_value = 1
+        # pores and fine creases
+        nz = N.new('ShaderNodeTexVoronoi'); nz.inputs['Scale'].default_value = 420; L.new(uv2.outputs[0], nz.inputs['Vector']); n2 = N.new('ShaderNodeTexNoise'); n2.inputs['Scale'].default_value = 160; n2.inputs['Detail'].default_value = 6; L.new(uv2.outputs[0], n2.inputs['Vector'])
+        hgt = m2('MULTIPLY_ADD', nz.outputs['Distance'], .7, n2.outputs[0]); bp = N.new('ShaderNodeBump'); bp.inputs['Distance'].default_value = .0011; L.new(m2('MULTIPLY', face, .34), bp.inputs['Strength']); L.new(hgt, bp.inputs['Height'])
+        if n: L.new(nm.outputs['Normal'], bp.inputs['Normal'])
+        L.new(bp.outputs['Normal'], b.inputs['Normal'])
+        # wet eyes, uneven skin shine
+        ro = m2('MULTIPLY_ADD', m2('SUBTRACT', n2.outputs[0], .5), .30, mr.outputs['Result'] if s else .5); L.new(m2('ADD', m2('MULTIPLY', eye, .04), m2('MULTIPLY', m2('SUBTRACT', 1, eye), ro)), b.inputs['Roughness'])
+        L.new(eye, b.inputs['Coat Weight']); b.inputs['Coat Roughness'].default_value = .01
     return m
 
 
@@ -67,6 +82,8 @@ class Actor:
         self.arm = next(o for o in obs if o.type == 'ARMATURE')
         self.mesh = next(o for o in obs if o.type == 'MESH')
         self.arm.name, self.mesh.name = name + '_rig', name
+        for md in self.mesh.modifiers:
+            if md.type == 'ARMATURE': md.use_deform_preserve_volume = True      # no candy-wrapper wrists
         self.root = bpy.data.objects.new(name + '_root', None)
         bpy.context.scene.collection.objects.link(self.root)
         self.arm.parent = self.root
@@ -114,7 +131,7 @@ class Actor:
         mw = h.matrix_world.copy()
         h.parent = self.arm; h.matrix_world = mw
         for md in h.modifiers:
-            if md.type == 'ARMATURE': md.object = self.arm
+            if md.type == 'ARMATURE': md.object = self.arm; md.use_deform_preserve_volume = True
         sub = h.modifiers.new('sub', 'SUBSURF'); sub.levels = sub.render_levels = 1
         self.keys = h.data.shape_keys.key_blocks
         for o in (other.arm, other.root): bpy.data.objects.remove(o, do_unlink=True)
@@ -267,36 +284,59 @@ class Actor:
         return Matrix((f, n, f.cross(n))).transposed()
 
     def reach(self, side, target, frames, elbow=(0, 0, -1)):
-        """Two-bone IK over baked keys. target(frame) -> (wrist, finger_dir, palm_normal, weight) in world space."""
-        sc = bpy.context.scene; here = sc.frame_current; pb = self.arm.pose.bones
+        """Anatomical arm IK over baked keys: the elbow is a pure hinge, forearm rotation is shared with the wrist, and the
+        elbow swings to wherever wrist bend and twist stay comfortable.
+        target(frame) -> (wrist, finger_dir, palm_normal, weight) in world space."""
+        sc = bpy.context.scene; here = sc.frame_current; pb = self.arm.pose.bones; B = self.arm.data.bones
         names = [f'Bip01 {side} ' + n for n in ('UpperArm', 'Forearm', 'Hand')]
-        rest = [self.arm.data.bones[n].matrix_local for n in names]
-        rel = [self.arm.data.bones[n].parent.matrix_local.inverted() @ self.arm.data.bones[n].matrix_local for n in names]
-        R0 = self._basis(*self._axes(side)); prev = {}; out = []; short = {}
+        rest = [B[n].matrix_local for n in names]; rq = [(B[n].parent.matrix_local.inverted() @ B[n].matrix_local).to_quaternion() for n in names]
+        R0 = self._basis(*self._axes(side)); X, HZ = Vector((1, 0, 0)), Vector((0, 0, -1)); sgn = -1 if side == 'R' else 1
+        prev = {}; out = []; short = {}; last = None; worst = [0, 0, 0]; th0 = rq[1].angle if (rq[1] @ X).y < 0 else -rq[1].angle; miss = 0
+
+        def twist(q):                                   # signed rotation of q about X, degrees, and the leftover bend
+            t = Quaternion((q.w, q.x, 0, 0)); t = t.normalized() if t.magnitude > 1e-6 else Quaternion()
+            an = math.degrees(2 * math.atan2(t.x, t.w)); an = (an + 180) % 360 - 180
+            return an, math.degrees((q @ t.inverted()).angle) % 360
         for fr in frames:
             t = target(fr)
             if t is None or t[3] <= 0: continue
             sc.frame_set(int(fr)); bpy.context.view_layer.update()
             inv = self.arm.matrix_world.inverted(); r3 = inv.to_3x3().normalized()
-            U, F, H = (pb[n].matrix.copy() for n in names); par = pb[names[0]].parent.matrix.copy()
-            S, E, W = U.translation, F.translation, H.translation
-            w = t[3]; T = W.lerp(inv @ Vector(t[0]), w)
-            a, b = (E - S).length, (W - E).length; u = T - S; over = u.length - (a + b) * .995; short[fr] = over * self.arm.matrix_world.to_scale().x if w > .99 else 0; d = max(abs(a - b) * 1.02, min(u.length, (a + b) * .995)); u.normalize(); T = S + u * d
-            ca = (a * a + d * d - b * b) / (2 * a * d); pole = (E - S).normalized() * .5 + r3 @ Vector(elbow); pole = (pole - u * pole.dot(u)).normalized()
-            E2 = S + u * ca * a + pole * math.sqrt(max(0, 1 - ca * ca)) * a
-            q1 = (E - S).rotation_difference(E2 - S); q2 = (q1 @ (W - E)).rotation_difference(T - E2) @ q1
+            S, E, W = (pb[n].matrix.translation.copy() for n in names); par = pb[names[0]].parent.matrix.to_quaternion(); clip = [pb[n].rotation_quaternion.copy() for n in names]
+            w = t[3]; T = inv @ Vector(t[0]); a, b = (E - S).length, (W - E).length; u = T - S
+            short[fr] = (u.length - (a + b) * .995) * self.arm.matrix_world.to_scale().x if w > .99 else 0
+            d = max(abs(a - b) * 1.02, min(u.length, (a + b) * .995)); u.normalize(); T = S + u * d
+            ca = (a * a + d * d - b * b) / (2 * a * d); sa = math.sqrt(max(0, 1 - ca * ca))
+            pole = r3 @ Vector(elbow); pole = (pole - u * pole.dot(u)).normalized(); sidev = u.cross(pole)
             qh = (r3 @ self._basis(t[1], t[2]) @ R0.transposed()).to_quaternion() @ rest[2].to_quaternion()
-            q0 = q2 @ H.to_quaternion()
-            if q0.dot(qh) < 0: qh.negate()
-            want = [q1 @ U.to_quaternion(), q2 @ F.to_quaternion(), q0.slerp(qh, w)]
-            P = par.to_quaternion(); res = []
-            for n, rl, q in zip(names, rel, want):
-                bq = ((P @ rl.to_quaternion()).inverted() @ q).normalized()
-                if n in prev and prev[n].dot(bq) < 0: bq.negate()
-                prev[n] = bq; res.append((n, bq)); P = q
+
+            def solve(psi):
+                c, s_ = math.cos(math.radians(psi)), math.sin(math.radians(psi)); E2 = S + u * ca * a + (pole * c + sidev * s_) * sa * a
+                x = (E2 - S).normalized(); f = (T - E2).normalized(); cth = max(-1, min(1, x.dot(f))); th = math.acos(cth)
+                y = (x * cth - f) / max(1e-5, math.sin(th)); y = (y - x * y.dot(x)).normalized(); z = x.cross(y)
+                uq = Matrix((x, y, z)).transposed().to_quaternion()
+                bu = (par @ rq[0]).inverted() @ uq; bf = Quaternion(HZ, th - th0); fq = uq @ rq[1] @ bf; bh = (fq @ rq[2]).inverted() @ qh
+                tw, bend = twist(bh); bend = min(bend, 360 - bend); ut, _ = twist(bu)
+                cost = (tw / 70) ** 2 + max(0, abs(tw) - 85) ** 2 / 200 + (bend / 45) ** 2 + max(0, bend - 65) ** 2 / 200 + (ut / 110) ** 2 * .5 + (psi / 70) ** 2 * .6
+                if last is not None: cost += ((psi - last) / 14) ** 2
+                return cost, bu, bf, bh, tw, bend
+            c0 = 0 if last is None else last; best = min(range(-150, 151, 15), key=lambda p: solve(p)[0]) if last is None else min((c0 + k * 4 for k in range(-6, 7)), key=lambda p: solve(p)[0])
+            for st in (5, 2, .7, .25): best = min((best + k * st for k in (-2, -1, 0, 1, 2)), key=lambda p: solve(p)[0])
+            last = best; _, bu, bf, bh, tw, bend = solve(best); worst = [max(worst[0], abs(tw)), max(worst[1], bend)] + [fr if w > .8 and bend >= worst[1] else worst[2]]
+            fk = S + (par @ rq[0] @ bu) @ X * a; fk = fk + (par @ rq[0] @ bu @ rq[1] @ bf) @ X * b; miss = max(miss, (fk - T).length * self.arm.matrix_world.to_scale().x)
+            k = Quaternion(X, math.radians(tw * .55)); bf2 = bf @ k; bh2 = rq[2].inverted() @ k.inverted() @ rq[2] @ bh
+            res = []
+            for n, q, c in zip(names, (bu, bf2, bh2), clip):
+                q = q.normalized()
+                if c.dot(q) < 0: q.negate()
+                q = c.slerp(q, w)
+                if n in prev and prev[n].dot(q) < 0: q.negate()
+                prev[n] = q; res.append((n, q))
             out.append((fr, res))
         bad = {f: round(v, 3) for f, v in short.items() if v > .008}
         if bad: print(f'REACH {self.name} {side}: {len(bad)}/{len(short)} frames too far, worst', max(bad.values()), 'm at frame', max(bad, key=bad.get), flush=True)
+        if miss > .002: print(f'MISS {self.name} {side}: {miss:.3f} m', flush=True)
+        if worst[0] > 100 or worst[1] > 70: print(f'WRIST {self.name} {side}: twist {worst[0]:.0f} deg, bend {worst[1]:.0f} deg at frame {worst[2]}', flush=True)
         for fr, res in out:
             for n, q in res: pb[n].rotation_quaternion = q; pb[n].keyframe_insert('rotation_quaternion', frame=fr)
         sc.frame_set(here)

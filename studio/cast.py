@@ -2,6 +2,7 @@
 import os, subprocess, sys
 from kit import *
 from actors import Actor, RB
+import groom
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -52,5 +53,20 @@ def teacher(name='prof'):
         im = Image.open(bpy.path.abspath(t.image.filepath)).convert('RGB'); a = np.asarray(im).astype(float) / 255; h, w, _ = a.shape; y, x = np.mgrid[0:h, 0:w] / h
         sat = a.max(2) - a.min(2); m = np.clip((.62 - y) / .10, 0, 1) * np.clip((.30 - sat) / .10, 0, 1) * np.clip((np.hypot(x - .5, (y - .30) * .9) - .16) / .05, 0, 1)
         a = a * (1 - m[..., None]) + (a * .45 + np.array([.66, .58, .52]) * .55) * m[..., None]; Image.fromarray((a * 255).clip(0, 255).astype('uint8')).save(out)
-    t.image = bpy.data.images.load(out, check_existing=True)
-    return p
+    t.image = bpy.data.images.load(out, check_existing=True); smooth(p)
+    groom.grow(p, 'receding', 30000, top=.026, side=.013, back=.016, comb=(.45, .90, -.05), clump=.35, thin=.30, tone=(.40, .37, .34)); return p
+
+
+def smooth(a):
+    m = a.mesh.modifiers.new('sub', 'SUBSURF'); m.levels = m.render_levels = 1; return a
+
+
+def mate(name, avatar):
+    """Classmate; the short-haired boys get strand hair too."""
+    a = Actor(name, avatar); tone = {'Male_Adult_01': (.035, .022, .014), 'Male_Adult_10': (.012, .009, .008), 'Male_Adult_11': (.10, .055, .028)}.get(avatar)
+    if tone: groom.grow(a, 'young', 16000, top=.030, side=.010, back=.014, comb=(-.4, -.7, .35), clump=.7, tone=tone, radius=.00010, seed=len(name) + int(name[-1]))
+    return a
+
+
+def jake(name='jake'):
+    a = smooth(Actor(name, 'Male_Adult_16')); groom.grow(a, 'young', 42000, top=.027, side=.008, back=.012, comb=(.35, -.95, .22), clump=.75, tone=(.52, .34, .15), radius=.000062); return a

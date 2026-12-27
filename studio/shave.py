@@ -49,7 +49,10 @@ target = box(im, 340, 330, 400, 400)
 res *= 1 + (np.clip(target / np.maximum(low, .05), .8, 1.7) - 1) * .75 * b[..., None]
 # fuller, darker eyebrows
 br = np.exp(-(((yy - 255) / 24) ** 4 + ((np.abs(xx - 500) - 62) / 62) ** 4))
-lm = res.mean(2); base = G(lm, 26 * k)
+lm = res.mean(2); base = G(lm, 9 * k)
+sock = np.exp(-(((yy - 279) / 17) ** 4 + ((np.abs(xx - 500) - 52) / 52) ** 4)); lowf = np.stack([G(res[..., i], 6 * k) for i in range(3)], -1)      # even out the dark hollow under the brows
+bright = lm > .16
+res *= 1 + (np.clip(target * .86 / np.maximum(lowf, .05), 1, 1.9) - 1) * .85 * (sock * bright)[..., None]
 hair = np.clip((base - lm) / base * 5, 0, 1) * br
 res *= (1 - .55 * G(hair, 1.2 * k))[..., None]
 Image.fromarray((np.clip(res, 0, 1) * 255).astype(np.uint8)).save(out + '_color.png')

@@ -4,7 +4,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from room import *; from cast import *
 from mathutils import noise
 HERE = os.path.dirname(os.path.abspath(__file__))
-ap = argparse.ArgumentParser(); ap.add_argument('shot'); ap.add_argument('out'); ap.add_argument('--still'); ap.add_argument('--res', type=int, default=540); ap.add_argument('--spp', type=int, default=8); ap.add_argument('--threads', type=int, default=4); ap.add_argument('--part', default='0/1'); ap.add_argument('--every', type=int, default=1); ap.add_argument('--check', action='store_true')
+ap = argparse.ArgumentParser(); ap.add_argument('shot'); ap.add_argument('out'); ap.add_argument('--still'); ap.add_argument('--res', type=int, default=540); ap.add_argument('--spp', type=int, default=8); ap.add_argument('--threads', type=int, default=4); ap.add_argument('--part', default='0/1'); ap.add_argument('--dof', action='store_true'); ap.add_argument('--cam', help='x,y,z,tx,ty,tz,lens override for close-up checks'); ap.add_argument('--every', type=int, default=1); ap.add_argument('--check', action='store_true')
 A = ap.parse_args(); FPS = 24
 WORDS = json.load(open(f'{HERE}/words.json'))
 SHOTS = dict(s01=(0, 2.05), s02=(2.05, 3.0), s03=(3.0, 4.05), s04=(4.05, 4.92), s05=(4.92, 6.95), s06=(6.95, 8.38), s07=(8.38, 10.55), s08=(10.55, 11.92), s09=(11.92, 13.42), s10=(13.42, 14.92),
@@ -56,7 +56,7 @@ def speak(a, seg, strength=1.0): a.say([(w, x, y) for i, _, w, x, y in WORDS if 
 def cam(keys, shake=.006, fstop=2.8, focus=None, rot=0, track=None):
     """keys: (t, loc, target, lens). Smooth path plus handheld drift."""
     c = bpy.data.cameras.new('cam'); o = link(bpy.data.objects.new('cam', c)); sc.camera = o; c.sensor_fit = 'VERTICAL'; c.clip_start = .02; o.rotation_mode = 'QUATERNION'
-    c.dof.use_dof = True; c.dof.aperture_fstop = fstop
+    c.dof.use_dof = A.dof; c.dof.aperture_fstop = fstop * 2
     el = light('AREA', (0, 0, 0), 1, (1, .95, .88), .45); el.parent = o; el.location = (-.12, .16, 0); el.rotation_euler = (0, 0, 0); el.visible_glossy = False
     L, G, Z = tw([(k[0], tuple(k[1])) for k in keys]), tw([(k[0], tuple(k[2])) for k in keys]), tw([(k[0], float(k[3])) for k in keys])
     fo = focus if callable(focus) else (lambda f: focus) if focus else G
@@ -68,11 +68,14 @@ def cam(keys, shake=.006, fstop=2.8, focus=None, rot=0, track=None):
         if fo is g0: fo = lambda f: at(f) + V((0, 0, .02))
     for f in range(F0 - 1, F1 + 2):
         q = f / FPS * 1.1; j = V((noise.noise((q, 1, 0)), noise.noise((q, 5, 0)), noise.noise((q, 9, 0)))) * shake * 2; l = V(L(f)) + j; g = V(G(f)) + j * .4
-        o.location = l; d = g - l; o.rotation_quaternion = d.to_track_quat('-Z', 'Y') @ Euler((0, 0, R(rot + noise.noise((q, 13, 0)) * shake * 100))).to_quaternion(); c.lens = Z(f); c.dof.focus_distance = max(.05, (V(fo(f)) - l).length); el.data.energy = 5.5 * min(2.2, c.dof.focus_distance) ** 2; el.data.keyframe_insert('energy', frame=f)
+        o.location = l; d = g - l; o.rotation_quaternion = d.to_track_quat('-Z', 'Y') @ Euler((0, 0, R(rot + noise.noise((q, 13, 0)) * shake * 100))).to_quaternion(); c.lens = Z(f); c.dof.focus_distance = max(.05, (V(fo(f)) - l).length); el.data.energy = 1.5 * min(2.2, c.dof.focus_distance) ** 2; el.data.keyframe_insert('energy', frame=f)
         o.keyframe_insert('location', frame=f); o.keyframe_insert('rotation_quaternion', frame=f); c.keyframe_insert('lens', frame=f); c.dof.keyframe_insert('focus_distance', frame=f)
 
 
 def head(a): bpy.context.view_layer.update(); return (a.arm.matrix_world @ a.arm.pose.bones['Bip01 REye'].head + a.arm.matrix_world @ a.arm.pose.bones['Bip01 LEye'].head) / 2
+
+
+def pagex(pos, x, n): x, n = V(x).normalized(), V(n); n = (n - x * n.dot(x)).normalized(); return page(pos, n.cross(x), n)      # by page-right direction
 
 
 def blend(M, B, k):
@@ -85,6 +88,7 @@ def anim(sheet, fn, half=None):
     for f in range(F0 - 2, F1 + 3): sheet.key(f, fn(f), half)
 
 
+PEN = {0: (55, -6, 25), 1: (34, 40, 18), 2: (48, 40, 22), 3: (62, 58, 28), 4: (66, 60, 28)}; PEN_POINT, PEN_AXIS = (.095, .0604, .0166), (.04, -.93, .366)      # from penfit.py
 PINCH = {0: (52, 0, 10), 1: (-4, 8, 4.8), 2: (-8, 8, 4.8), 3: (-8, 8, 4.8), 4: (-8, 2, 1.2)}      # from gripfit.py
 
 
@@ -108,11 +112,11 @@ def mates(which=None, look=None, mood=None):
         x, y = s[0] * COL, s[1] * ROW; adj = {'Head': (12, 0, 0)}
         if look:
             d = V(look) - V((x, y, 1.2)); yaw = max(-75, min(75, math.degrees(math.atan2(d.x, -d.y)))); adj = {'Spine2': (0, yaw * .2, 0), 'Neck': (0, yaw * .35, 0), 'Head': (0, yaw * .35, 0)}
-        a = put(Actor(f'mate{i}', av), x, y, 0, CL[i % 4], offset=i * 17, adjust=adj, step=4); emote(a, (T0, mood or {})); a.blink(F0 + 8 + i * 5)
+        a = put(mate(f'mate{i}', av), x, y, 0, CL[i % 4], offset=i * 17, adjust=adj, step=4); emote(a, (T0, mood or {})); a.blink(F0 + 8 + i * 5)
         sh = Sheet(f'mp{i}', props.paint('Milo'), .001); sh.key(1, page((x + .02, y - .49, .762), (.08, -1, 0), (0, 0, 1)))
 
 
-def jake_(clip='m_sit_table_idle_neutral_01', adjust=None, **k): return put(Actor('jake', 'Male_Adult_16'), 0, ROW, 0, clip, adjust=adjust, **k)
+def jake_(clip='m_sit_table_idle_neutral_01', adjust=None, **k): return put(jake(), 0, ROW, 0, clip, adjust=adjust, **k)
 def prof_(x, y, yaw, clip='m_idle_angry_01', folder='static', **k): return put(teacher(), x, y, yaw, clip, folder, **k)
 def milo_(x=0, y=0, yaw=0, clip='m_sit_table_idle_neutral_01', **k): return put(hero(), x, y, yaw, clip, **k)
 
@@ -120,9 +124,11 @@ def milo_(x=0, y=0, yaw=0, clip='m_sit_table_idle_neutral_01', **k): return put(
 def pencil(a, tip):
     """Pencil in the right hand; tip(frame) is where it writes."""
     e = empty('pencil'); tube('body', [[((0, 0, .02), 1), ((0, 0, .09), 1), ((0, 0, .17), 1)]], .0038, mat('pcl', (.85, .45, .03), .4, coat=.3), e); lathe('lead', [(.0004, 0), (.0038, .02)], mat('plead', (.55, .38, .22), .7), e, subsurf=0)
-    e.rotation_mode = 'QUATERNION'; e.rotation_quaternion = V((-.45, .55, .85)).to_track_quat('Z', 'Y')
+    F, Np = V((.30, -.93, -.20)).normalized(), V((.85, .10, -.50)); Np = (Np - F * Np.dot(F)).normalized(); H = Matrix((F, Np, F.cross(Np))).transposed()
+    ax = (H @ V(PEN_AXIS)).normalized(); off = ax * .030 - H @ V(PEN_POINT)          # wrist relative to the lead
+    e.rotation_mode = 'QUATERNION'; e.rotation_quaternion = ax.to_track_quat('Z', 'Y')
     for f in range(F0 - 2, F1 + 3): e.location = tip(f); e.keyframe_insert('location', frame=f)
-    ik(a, 'R', lambda f: (V(tip(f)) + V((-.085, .115, .055)), (.55, -.72, -.28), (.62, .30, -.72), 1)); a.grip('R', {0: 18, 1: 34, 2: 40, 3: 48, 4: 54})
+    ik(a, 'R', lambda f: (V(tip(f)) + off, F, Np, 1), (-.7, .3, -.6)); a.grip('R', PEN)
 
 
 DESK_PAGE = lambda y=0: page((0, y - .50, .763), (0, -1, 0), (0, 0, 1))
@@ -139,7 +145,7 @@ def s01():
 
 def s02():
     m = milo_(adjust={'Head': tw([(2.05, (4., 0., 0.)), (2.5, (-12., 0., 0.))])}); p = prof_(-.12, -.97, 180, adjust={'Spine1': tw([(2.05, (12., 0., 0.)), (2.32, (50., 0., 0.)), (2.55, (48., 0., 0.)), (2.95, (0., 0., 0.))])}, step=1); emote(p, (T0, ANGRY)); emote(m, (T0, dict(BrowInnerUp=.6)), (2.42, SHOCK))
-    a, b = DESK_PAGE(), page((.12, -.72, 1.10), (.15, -.1, 1), (0, -1, .1)); M = lambda f: blend(a, b, ease(f / FPS, 2.46, 2.85)); s = Sheet('ex', props.paint('Jake'), .002); anim(s, M)
+    a, b = DESK_PAGE(), page((.10, -.56, 1.10), (.15, -.75, .60), (0, .6, .75)); M = lambda f: blend(a, b, ease(f / FPS, 2.46, 2.85)); s = Sheet('ex', props.paint('Jake'), .002); anim(s, M)
     def hand(f):
         t = f / FPS; X = M(f); r3 = X.to_3x3(); w = V((.02, PH / 2 + .070, .036)); up = 1 - ease(t, 2.05, 2.36)
         return X @ w + V((.10, -.18, .45)) * up, r3 @ V((-.1, -1, 0)), r3 @ V((0, 0, -1)), 1
@@ -166,16 +172,16 @@ def s03():
 
 def s04():
     p = prof_(0, -1.42, 180, 'm_gestic_talk_angry_01', 'xyz', offset=20, adjust={'Spine1': tw([(4.05, (0., 0., 0.)), (4.2, (10., 0., 0.))])}, step=1); speak(p, 'cheater', 1.4); emote(p, (4.05, ANGRY), (4.2, dict(ANGRY, MouthUpperUp=1, NoseSneer=1.8)), (4.92, ANGRY))
-    j = tw([(4.05, 0.), (4.18, 1.)]); ik(p, 'R', lambda f: ((.20, -1.02 + .14 * j(f), 1.36 + .02 * math.sin(f * 1.7)), (-.12, 1, -.02), (-.3, 0, -1), 1), (.7, 0, -.8)); p.grip('R', {0: 40, 1: 2, 2: 72, 3: 78, 4: 80})
-    room(seats=()); cam([(4.05, (.05, .25, 1.30), (.06, 0, -.10), 40), (4.2, (-.10, -.16, 1.32), (.05, 0, -.07), 42), (4.92, (-.14, -.28, 1.33), (.05, 0, -.06), 43)], shake=.022, fstop=4, rot=5, track=p)
+    j = tw([(4.05, 0.), (4.18, 1.)]); ik(p, 'R', lambda f: ((.17, -1.12 + .17 * j(f), 1.27 + .012 * math.sin(f * 1.7)), (-.10, 1, .10), (-1, -.22, -.15), 1), (.35, -.2, -1)); p.grip('R', {0: (50, 20, 45), 1: (4, 4, 3), 2: (72, 80, 40), 3: (76, 84, 40), 4: (78, 84, 40)})
+    room(seats=()); cam([(4.05, (.05, .25, 1.30), (.06, 0, -.10), 40), (4.2, (-.08, .12, 1.36), (.05, 0, -.13), 38), (4.92, (-.10, .02, 1.36), (.05, 0, -.13), 39)], shake=.022, fstop=4, rot=5, track=p)
 
 
 def s05():
     p = prof_(0, -1.42, 180, adjust={'Head': (3, -7, 0)}, step=2); emote(p, (4.92, ANGRY), (5.8, dict(ANGRY, BrowOuterUpRight=1.2, MouthPress=.7))); p.blink(6.2 * FPS)
-    W_ = tw([(4.92, (.24, -1.0, 1.10)), (5.4, (.17, -.98, 1.42))]); wob = lambda f: V(W_(f)) + V((.006 * math.sin(f * .5), 0, .004 * math.sin(f * .37))); ik(p, 'R', lambda f: (wob(f), (-.10, 0, 1), (0, 1, 0), 1), (.7, 0, -1)); p.grip('R', {**PINCH, 0: (60, 10, 14)})
+    W_ = tw([(4.92, (.30, -1.10, 1.30)), (5.4, (.25, -1.06, 1.46))]); wob = lambda f: V(W_(f)) + V((.006 * math.sin(f * .5), 0, .004 * math.sin(f * .37))); ik(p, 'R', lambda f: (wob(f), (-.10, 0, 1), (0, 1, 0), 1), (.7, 0, -1)); p.grip('R', {**PINCH, 0: (60, 10, 14)})
     n = picture_plane('note', props.note(), .118, .078, (0, 0, 0), (0, 0, 0)); n.rotation_mode = 'QUATERNION'; n.rotation_quaternion = page((0, 0, 0), (-.06, 0, 1), (0, 1, 0)).to_quaternion()
     for f in range(F0 - 2, F1 + 3): n.location = wob(f) + V((-.012, .037, .118)); n.keyframe_insert('location', frame=f)
-    room(seats=()); cam([(4.92, (.45, -.02, 1.32), (.06, -1.2, 1.45), 34), (5.5, (.26, -.18, 1.50), (.09, -1.05, 1.54), 38), (6.95, (.15, -.34, 1.56), (.125, -1.0, 1.54), 44)], fstop=5.6, focus=(.14, -.95, 1.54))
+    room(seats=()); cam([(4.92, (.45, -.02, 1.32), (.06, -1.2, 1.45), 34), (5.5, (.26, -.18, 1.50), (.12, -1.1, 1.57), 38), (6.95, (.20, -.40, 1.58), (.16, -1.08, 1.58), 43)], fstop=5.6, focus=(.2, -1.0, 1.58))
 
 
 def s06():
@@ -225,7 +231,7 @@ def grabpage(m, sheet, H, y=-.03):
 
 def s11():
     x, y = MF; m = crouched(step=1, adjust={'Spine': tw([(14.92, (22., 0., 0.)), (15.6, (56., 0., 0.)), (16.08, (56., 0., 0.)), (16.8, (0., 0., 0.))]), 'Head': tw([(15.6, (-6., 0., 0.)), (16.0, (-6., 0., 0.)), (16.8, (10., 0., 0.))])}); emote(m, (T0, SAD), (16.6, SAD)); m.blink(15.6 * FPS)
-    FL = {'L': page((x + .02, y - .44, .008), (.3, .9, 0), (0, 0, -1)), 'R': page((x - .17, y - .45, .008), (-.5, .8, 0), (0, 0, -1))}; UP = halves(lambda f: page((x - .10, y - .54, .62), (0, -.62, .8), (0, .8, .62)), .06, 5)
+    FL = {'L': pagex((x + .05, y - .50, .008), (-.55, -.83, 0), (0, 0, -1)), 'R': pagex((x - .20, y - .50, .008), (-.45, .89, 0), (0, 0, -1))}; UP = halves(lambda f: page((x - .10, y - .54, .62), (0, -.62, .8), (0, .8, .62)), .06, 5)
     s = Sheet('ex', props.paint('Jake'), .002)
     for h, sx, side, t in (('L', -1, 'L', 15.75), ('R', 1, 'R', 16.0)):
         M = lambda f, h=h, t=t: blend(FL[h], UP[h](f), ease(f / FPS, t, t + .75)); anim(s, M, h)
@@ -273,7 +279,7 @@ def s17():
 
 
 def s18():
-    p = prof_(.35, -2.75, 0, 'm_idle_neutral_01', step=2, adjust={'Head': tw([(28.8, (0., 0., 0.)), (29.6, (0., 34., 0.))]), 'Neck': tw([(28.8, (0., 0., 0.)), (29.6, (0., 16., 0.))])}); emote(p, (28.65, ANGRY), (28.95, dict(SHOCK, JawOpen=.35)), (30.4, dict(BrowDown=1.6, EyeSquint=.9, MouthPress=1))); p.blink(29.15 * FPS)
+    p = prof_(.35, -2.75, 0, 'm_idle_neutral_01', step=2, adjust={'Head': tw([(28.8, (0., 0., 0.)), (29.6, (0., 34., 0.))]), 'Neck': tw([(28.8, (0., 0., 0.)), (29.6, (0., 16., 0.))])}); emote(p, (28.65, ANGRY), (28.95, dict(SHOCK, JawOpen=.9, MouthStretch=.5)), (29.6, dict(SHOCK, JawOpen=.6, MouthStretch=.6)), (30.4, dict(BrowDown=1.6, EyeSquint=.9, MouthPress=1))); p.blink(29.15 * FPS)
     for t, a in ((28.65, 0), (29.2, 0), (30.7, 118)): p.root.rotation_euler = (0, 0, R(a)); p.root.keyframe_insert('rotation_euler', frame=t * FPS)
     m = milo_(-.35, -1.55, 0, 'm_idle_neutral_02'); emote(m, (T0, SMIRK)); j = jake_('m_sit_table_idle_nervous_01'); emote(j, (T0, GUILT)); mates([(1, 0), (1, 1), (-1, 1)], look=(.3, -2.7, 1.5), mood=dict(EyeWide=1, BrowInnerUp=1)); room()
     cam([(28.65, (.40, -3.80, 1.56), (0, 0, -.07), 38), (30.45, (.58, -3.66, 1.60), (.02, 0, -.06), 42)], shake=.004, track=p)
@@ -286,7 +292,7 @@ def s19():
 
 def s20():
     x, y = .60, .98; p = prof_(x, y, -90, step=1, adjust={'Spine1': tw([(31.5, (8., 0., 0.)), (32.0, (54., 0., 0.)), (32.2, (54., 0., 0.)), (32.9, (3., 0., 0.))]), 'Head': (8, 0, 0)}); emote(p, (T0, ANGRY), (32.8, dict(BrowInnerUp=1.4, EyeWide=1.4, BrowOuterUp=1)))
-    a, b = DESK_PAGE(ROW), page((.30, 1.05, 1.32), (0, 0, 1), (-1, -.35, .1)); M = lambda f: blend(a, b, ease(f / FPS, 32.12, 32.75)); s = Sheet('ex', props.paint('Milo', '100%'), .004); anim(s, M)
+    a, b = DESK_PAGE(ROW), pagex((.14, 1.14, 1.17), (-.92, -.25, .30), (.28, -.15, .95)); M = lambda f: blend(a, b, ease(f / FPS, 32.12, 32.75)); s = Sheet('ex', props.paint('Milo', '100%'), .004); anim(s, M)
     ik(p, 'R', hold(M, -1, read=False, away=lambda f: V((.10, .02, .30)) * (1 - ease(f / FPS, 31.55, 32.05))), (.3, 0, -1)); p.grip('R', PINCH)
     j = jake_('m_sit_table_idle_nervous_01', adjust={'Head': (-6, 25, 0), 'Spine2': (-8, -4, 0)}); emote(j, (T0, GUILT)); mates([(-1, 2), (0, 2), (1, 2), (1, 1)], look=(.3, 1.2, 1.3), mood=dict(EyeWide=1, BrowInnerUp=1)); room()
     cam([(31.5, (-.80, -.40, 1.50), (.25, 1.35, 1.10), 28), (32.1, (-.66, -.36, 1.45), (.26, 1.35, 1.12), 28), (33.45, (-.42, -.62, 1.52), (.34, 1.25, 1.27), 30)], shake=.008, fstop=4)
@@ -322,8 +328,10 @@ def s24():
 
 
 def s25():
-    m = milo_(-.31, -1.95, 14, 'm_gestic_laugh_loud', offset=20); p = prof_(.33, -2.0, -14, 'm_gestic_laugh_low', offset=20); L = lambda i: [(42 + .17 * k, dict(HAPPY, JawOpen=.75 if (k + i) % 2 else .3)) for k in range(13)]; emote(m, *L(0)); emote(p, *L(1)); j = jake_('m_sit_table_idle_nervous_01'); emote(j, (T0, dict(MouthSmile=1, BrowInnerUp=2, MouthStretch=.7))); raise_hand(j, 30, 31)
-    mates(look=(0, -.5, 1.2), mood=dict(HAPPY, JawOpen=.5)); room(); cam([(42, (.0, -3.55, 1.45), (0, -1.9, 1.42), 25), (43.99, (.06, -4.05, 1.72), (0, -1.2, 1.24), 22)], fstop=8, focus=(0, -2.1, 1.5))
+    ha = lambda k: (lambda f: (2.2 * math.sin(f * .95 + k), 0, 0)); laugh = lambda i: [(42 + .165 * k, dict(MouthSmile=2, MouthDimple=.8, CheekSquint=1.5, EyeSquint=1.2, BrowInnerUp=.4, BrowOuterUp=.3, JawOpen=.62 if (k + i) % 2 else .34)) for k in range(13)]
+    m = milo_(-.29, -1.95, 24, 'm_idle_neutral_02', step=1, adjust={'Spine1': ha(0), 'Head': lambda f: (-5 + 2 * math.sin(f * .95), -6, 3)}); p = prof_(.31, -2.0, -24, 'm_idle_neutral_01', step=1, adjust={'Spine1': ha(1.5), 'Head': lambda f: (-3 + 2 * math.sin(f * .95 + 1.5), 6, -3)}); emote(m, *laugh(0)); emote(p, *laugh(1))
+    j = jake_(); emote(j, (T0, dict(MouthSmile=1, BrowInnerUp=2, MouthStretch=.7))); raise_hand(j, 30, 31)
+    mates(look=(0, -.5, 1.2), mood=dict(MouthSmile=1.9, MouthDimple=.6, CheekSquint=1.5, EyeSquint=.8, JawOpen=.45)); room(); cam([(42, (.0, -3.45, 1.46), (0, -1.9, 1.44), 28), (43.99, (.06, -3.95, 1.68), (0, -1.2, 1.26), 23)], fstop=8, focus=(0, -2.1, 1.5))
 
 
 t_ = time.time(); globals()[A.shot]()
@@ -332,6 +340,8 @@ r = sc.render; r.engine = 'CYCLES'; cy = sc.cycles; cy.samples = A.spp; cy.use_d
 r.use_persistent_data = True; r.use_motion_blur = not A.still; r.motion_blur_shutter = .45; r.threads_mode = 'FIXED'; r.threads = A.threads; r.resolution_x, r.resolution_y = A.res, A.res * 16 // 9; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = .25; r.image_settings.file_format = 'JPEG'; r.image_settings.quality = 96
 os.makedirs(A.out, exist_ok=True); i, n = map(int, A.part.split('/'))
 frames = [round(float(t) * FPS) for t in A.still.split(',')] if A.still else [f for f in range(F0, F1) if f % A.every == 0][i::n]
+if A.cam:
+    v = [float(q) for q in A.cam.split(',')]; c = bpy.data.cameras.new('chk'); o = link(bpy.data.objects.new('chk', c)); sc.camera = o; c.sensor_fit = 'VERTICAL'; c.clip_start = .01; c.lens = v[6]; o.location = v[:3]; o.rotation_euler = (V(v[3:6]) - V(v[:3])).to_track_quat('-Z', 'Y').to_euler()
 print(A.shot, 'built', round(time.time() - t_, 1), flush=True)
 for f in frames:
     fp = os.path.join(os.path.abspath(A.out), f'{f:05d}.jpg')
