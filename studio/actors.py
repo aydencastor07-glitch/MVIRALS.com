@@ -1,0 +1,241 @@
+"""Load Microsoft Rocketbox avatars (MIT licence) and restyle them.
+Set ROCKETBOX to the clone of https://github.com/microsoft/Microsoft-Rocketbox"""
+import bpy, os, glob, math, subprocess, tempfile, io, contextlib, random
+from mathutils import Vector, Matrix
+RB = os.environ.get('ROCKETBOX', '/home/user/microsoft/microsoft-rocketbox')
+
+
+def _fbx(path):
+    before = set(bpy.data.objects)
+    with contextlib.redirect_stdout(io.StringIO()):
+        bpy.ops.import_scene.fbx(filepath=path)
+    return [o for o in bpy.data.objects if o not in before]
+
+
+def _material(name, base, skin=False, alpha=False):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    N, L = nt.nodes, nt.links
+    b = next(n for n in N if n.type == 'BSDF_PRINCIPLED')
+
+    def img(suffix, raw):
+        p = next((q for q in (f'{base}_{suffix}.png', f'{base}_{suffix}.tga') if os.path.exists(q)), '')
+        if not p:
+            return None
+        t = N.new('ShaderNodeTexImage')
+        t.image = bpy.data.images.load(p, check_existing=True)
+        if raw:
+            t.image.colorspace_settings.name = 'Non-Color'
+        t.name = suffix
+        return t
+    c, n, s = img('color', False), img('normal', True), img('specular', True)
+    L.new(c.outputs['Color'], b.inputs['Base Color'])
+    if alpha:
+        L.new(c.outputs['Alpha'], b.inputs['Alpha'])
+        b.inputs['Roughness'].default_value = .5
+    if n:
+        nm = N.new('ShaderNodeNormalMap')
+        nm.inputs['Strength'].default_value = 1.0
+        L.new(n.outputs['Color'], nm.inputs['Color'])
+        L.new(nm.outputs['Normal'], b.inputs['Normal'])
+    if s:
+        mr = N.new('ShaderNodeMapRange')
+        mr.inputs['To Min'].default_value = .78 if skin else .92
+        mr.inputs['To Max'].default_value = .30 if skin else .45
+        L.new(s.outputs['Color'], mr.inputs['Value'])
+        L.new(mr.outputs['Result'], b.inputs['Roughness'])
+    if skin:
+        b.inputs['Subsurface Weight'].default_value = .10
+        b.inputs['Subsurface Radius'].default_value = (.012, .004, .002)
+        b.inputs['Subsurface Scale'].default_value = 1
+    return m
+
+
+class Actor:
+    def __init__(self, name, avatar, group='Adults'):
+        d = f'{RB}/Assets/Avatars/{group}/{avatar}'
+        obs = _fbx(f'{d}/Export/{avatar}_facial.fbx')
+        self.name = name
+        self.arm = next(o for o in obs if o.type == 'ARMATURE')
+        self.mesh = next(o for o in obs if o.type == 'MESH')
+        self.arm.name, self.mesh.name = name + '_rig', name
+        self.root = bpy.data.objects.new(name + '_root', None)
+        bpy.context.scene.collection.objects.link(self.root)
+        self.arm.parent = self.root
+        self.mats = {}
+        for i, m in enumerate(self.mesh.data.materials):
+            kind = m.name.split('.')[0].split('_')[-1]
+            base = f"{d}/Textures/{m.name.split('.')[0]}"
+            self.mats[kind] = self.mesh.data.materials[i] = _material(f'{name}_{kind}', base, kind == 'head', kind == 'opacity')
+        self.mesh.data.polygons.foreach_set('use_smooth', [True] * len(self.mesh.data.polygons))
+        self.keys = self.mesh.data.shape_keys.key_blocks
+        self.arm.animation_data_clear()
+        if self.mesh.data.shape_keys.animation_data:
+            self.mesh.data.shape_keys.animation_data_clear()
+        for k in self.keys:
+            k.value = 0
+
+    # ---------- styling ----------
+    def attach(self, ob, bone='Bip01 Head'):
+        """Pin a world-placed object to a bone in its current pose."""
+        bpy.context.view_layer.update()
+        mw = ob.matrix_world.copy()
+        pb = self.arm.pose.bones[bone]
+        ob.parent, ob.parent_type, ob.parent_bone = self.arm, 'BONE', bone
+        bpy.context.view_layer.update()
+        base = self.arm.matrix_world @ pb.matrix @ Matrix.Translation((0, pb.length, 0))
+        ob.matrix_parent_inverse = base.inverted()
+        ob.matrix_basis = mw
+
+    def swap_head(self, other, texture_base=None):
+        """Wear another avatar's head (all Rocketbox adults share this rig). Consumes `other`."""
+        import bmesh
+        for a, keep in ((self, False), (other, True)):
+            i = [j for j, m in enumerate(a.mesh.data.materials) if m == a.mats['head']][0]
+            bm = bmesh.new(); bm.from_mesh(a.mesh.data)
+            bmesh.ops.delete(bm, geom=[f for f in bm.faces if (f.material_index == i) != keep], context='FACES')
+            bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+            bm.to_mesh(a.mesh.data); bm.free()
+        h = self.head_mesh = other.mesh
+        if texture_base:
+            m = _material(self.name + '_skin', texture_base, True)
+            for j in range(len(h.data.materials)): h.data.materials[j] = m
+            self.mats['head'] = m
+        mw = h.matrix_world.copy()
+        h.parent = self.arm; h.matrix_world = mw
+        for md in h.modifiers:
+            if md.type == 'ARMATURE': md.object = self.arm
+        sub = h.modifiers.new('sub', 'SUBSURF'); sub.levels = sub.render_levels = 1
+        self.keys = h.data.shape_keys.key_blocks
+        for o in (other.arm, other.root): bpy.data.objects.remove(o, do_unlink=True)
+
+    def round_skull(self, height=.112, power=2.25):
+        """Hair-shaped craniums look pointed once shaved: pull them onto a smooth superellipsoid."""
+        h = self.head_mesh; me = h.data; mw = h.matrix_world; inv = mw.inverted()
+        eye = self.arm.matrix_world @ self.arm.pose.bones['Bip01 REye'].head
+        P = [mw @ v.co for v in me.vertices]
+        ring = [p for p in P if abs(p.z - eye.z - .040) < .012]
+        a = max(abs(p.x) for p in ring); y0, y1 = min(p.y for p in ring), max(p.y for p in ring)
+        cy, b, z0 = (y0 + y1) / 2, (y1 - y0) / 2, eye.z + .030
+        c = eye.z + height - z0
+        delta = {}
+        for i, p in enumerate(P):
+            t = max(0, min(1, (p.z - eye.z - .034) / .034))
+            if not t: continue
+            t = t * t * (3 - 2 * t)
+            d = Vector((p.x, p.y - cy, p.z - z0))
+            k = (abs(d.x / a) ** power + abs(d.y / b) ** power + abs(d.z / c) ** power) ** (-1 / power)
+            delta[i] = inv.to_3x3() @ (d * (k - 1) * t)
+        for kb in me.shape_keys.key_blocks:
+            for i, dv in delta.items(): kb.data[i].co += dv
+        for i, dv in delta.items(): me.vertices[i].co += dv
+
+    def outfit(self, cloth, emblem, skin_gain=(1, 1, 1), lum_max=.12, gain=9.0):
+        """Hoodie dye + moon badge on the chest + hand tint, all in rest-pose space."""
+        me = self.mesh.data
+        at = me.attributes.new('rest', 'FLOAT_VECTOR', 'POINT')
+        mw = self.mesh.matrix_world
+        for v, d in zip(me.vertices, at.data): d.vector = mw @ v.co
+        nt = self.mats['body'].node_tree; N, L = nt.nodes, nt.links
+        b = next(n for n in N if n.type == 'BSDF_PRINCIPLED'); tex = N['color'].outputs['Color']
+
+        def mth(op, a, c=0.0):
+            n = N.new('ShaderNodeMath'); n.operation = op
+            for i, v in enumerate((a, c)):
+                if isinstance(v, (int, float)): n.inputs[i].default_value = v
+                else: L.new(v, n.inputs[i])
+            return n.outputs[0]
+
+        def mix(f, a, c):
+            n = N.new('ShaderNodeMixRGB'); L.new(f, n.inputs[0]); L.new(a, n.inputs[1])
+            if isinstance(c, tuple): n.inputs[2].default_value = (*c, 1)
+            else: L.new(c, n.inputs[2])
+            return n.outputs[0]
+
+        def tint(col, scale):
+            n = N.new('ShaderNodeVectorMath'); n.operation = 'SCALE'; n.inputs[0].default_value = col
+            if scale is not None: L.new(scale, n.inputs['Scale'])
+            return n.outputs[0]
+        at = N.new('ShaderNodeAttribute'); at.attribute_name = 'rest'
+        sp = N.new('ShaderNodeSeparateXYZ'); L.new(at.outputs['Vector'], sp.inputs[0])
+        x, y, z = sp.outputs
+        bw = N.new('ShaderNodeRGBToBW'); L.new(tex, bw.inputs[0]); lum = bw.outputs[0]
+        dark = mth('LESS_THAN', lum, lum_max); ax = mth('ABSOLUTE', x)
+        zone = mth('MULTIPLY', mth('GREATER_THAN', z, .890), mth('LESS_THAN', ax, .50))
+        arm = mth('GREATER_THAN', ax, .30)
+        sk = N.new('ShaderNodeVectorMath'); sk.operation = 'MULTIPLY'; L.new(tex, sk.inputs[0]); sk.inputs[1].default_value = skin_gain
+        c = mix(mth('MULTIPLY', arm, mth('SUBTRACT', 1.0, dark)), tex, sk.outputs[0])
+        c = mix(mth('MULTIPLY', zone, dark), c, tint(cloth, mth('MULTIPLY', lum, gain)))
+        # crescent = inside disc 1, outside disc 2
+        cx, cz, rad = .078, 1.345, .034
+
+        def disc(ox, oz, r_):
+            dx, dz = mth('SUBTRACT', x, ox), mth('SUBTRACT', z, oz)
+            return mth('LESS_THAN', mth('ADD', mth('MULTIPLY', dx, dx), mth('MULTIPLY', dz, dz)), r_ * r_)
+        moon = mth('MULTIPLY', disc(cx, cz, rad), mth('SUBTRACT', 1.0, disc(cx + .016, cz + .008, rad * .82)))
+        c = mix(mth('MULTIPLY', moon, mth('LESS_THAN', y, -.02)), c, emblem)
+        L.new(c, b.inputs['Base Color'])
+
+    # ---------- performance ----------
+    def play(self, clip, start=1, offset=0, length=60, step=2, folder='static'):
+        """Bake a Rocketbox mocap clip onto this avatar, matching bone orientations
+        because clips and avatars do not share a rest pose."""
+        rel = f'Assets/Animations/all_animations_max_motextr_{folder}/{clip}.max.fbx'
+        cache = os.path.join(tempfile.gettempdir(), 'rocketbox_anim'); os.makedirs(cache, exist_ok=True)
+        fp = f'{cache}/{clip}.fbx'
+        if not os.path.exists(fp):
+            data = subprocess.run(['git', '-C', RB, 'show', f'HEAD:{rel}'], capture_output=True, check=True).stdout
+            open(fp, 'wb').write(data)
+        obs = _fbx(fp)
+        src = next(o for o in obs if o.type == 'ARMATURE')
+        sc, vl = bpy.context.scene, bpy.context.view_layer
+        here = sc.frame_current
+        bones = [b for b in self.arm.data.bones if b.name in src.pose.bones]   # parents come first
+        rest = {b.name: (b.parent.matrix_local.inverted() @ b.matrix_local if b.parent else b.matrix_local.copy()) for b in self.arm.data.bones}
+        self.arm.rotation_mode = 'QUATERNION'
+        for pb in self.arm.pose.bones: pb.rotation_mode = 'QUATERNION'
+        prev = {}
+        f0 = src.animation_data.action.frame_range[0] + offset
+        for i in range(0, length + 1, step):
+            sc.frame_set(int(f0 + i)); vl.update()
+            fr = start + i
+            loc, rot, _ = src.matrix_world.decompose()
+            self.arm.location, self.arm.rotation_quaternion = loc, rot
+            self.arm.keyframe_insert('location', frame=fr); self.arm.keyframe_insert('rotation_quaternion', frame=fr)
+            M = {}
+            for b in self.arm.data.bones:
+                P = M[b.parent.name] if b.parent else Matrix()
+                base = P @ rest[b.name]
+                if b.name not in src.pose.bones:
+                    M[b.name] = base
+                    continue
+                sm = src.pose.bones[b.name].matrix
+                q = (base.to_quaternion().inverted() @ sm.to_quaternion()).normalized()
+                if b.name in prev and q.dot(prev[b.name]) < 0: q.negate()
+                prev[b.name] = q
+                basis = q.to_matrix().to_4x4()
+                pb = self.arm.pose.bones[b.name]
+                if not b.parent:
+                    basis = Matrix.Translation(base.inverted() @ sm.translation) @ basis
+                    pb.location = basis.translation
+                    pb.keyframe_insert('location', frame=fr)
+                pb.rotation_quaternion = q
+                pb.keyframe_insert('rotation_quaternion', frame=fr)
+                M[b.name] = base @ basis
+        for o in obs: bpy.data.objects.remove(o, do_unlink=True)
+        sc.frame_set(here)
+
+    def face(self, frame, **vals):
+        """Key ARKit blendshapes by short name, e.g. JawOpen=.6, EyeWide=1 (both sides)."""
+        for k in self.keys:
+            if not k.name.startswith('AK_'): continue
+            short = k.name.split('_', 2)[2]
+            v = vals.get(short, vals.get(short.replace('Left', '').replace('Right', ''), 0))
+            if v or (k.id_data.animation_data and k.name in getattr(self, '_used', ())):
+                self.__dict__.setdefault('_used', set())
+                if k.name not in self._used:
+                    self._used.add(k.name)
+                    k.slider_max = 2
+                    k.value = 0; k.keyframe_insert('value', frame=min(frame, 1))
+                k.value = v; k.keyframe_insert('value', frame=frame)
