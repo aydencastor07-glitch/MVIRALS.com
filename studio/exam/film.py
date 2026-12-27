@@ -14,7 +14,7 @@ T0, T1 = SHOTS[A.shot]; F0, F1 = round(T0 * FPS), round(T1 * FPS); N = F1 - F0
 sc = reset(); sc.render.fps = FPS
 V = Vector
 ANGRY = dict(BrowDown=1.9, NoseSneer=1.3, EyeSquint=.5, MouthFrown=1.1, MouthStretch=.5); SHOCK = dict(EyeWide=1.9, BrowInnerUp=1.7, BrowOuterUp=1.2, JawOpen=.75); PLEAD = dict(BrowInnerUp=2, EyeWide=.8, MouthFrown=1.0, MouthStretch=.4)
-SMIRK = dict(MouthSmileLeft=2, MouthSmileRight=1.1, MouthDimpleLeft=1.2, BrowDownLeft=.7, BrowOuterUpRight=1.3, EyeSquint=.9, CheekSquintLeft=1); HAPPY = dict(MouthSmile=2.7, CheekSquint=1.5, EyeSquint=.6, BrowOuterUp=.5, MouthUpperUp=.4, JawOpen=.12); GUILT = dict(BrowInnerUp=1.9, EyeWide=1.4, MouthStretch=.2, MouthFrown=.7, MouthPress=.3); SAD = dict(BrowInnerUp=2, MouthFrown=1.4, EyeSquint=.5, MouthShrugLower=.6)
+SMIRK = dict(MouthSmileLeft=2, MouthSmileRight=1.1, MouthDimpleLeft=1.2, BrowDownLeft=.7, BrowOuterUpRight=1.3, EyeSquint=.9, CheekSquintLeft=1); HAPPY = dict(MouthSmile=2.1, CheekSquint=1.3, EyeSquint=.6, BrowOuterUp=.5, MouthShrugLower=.5); GUILT = dict(BrowInnerUp=1.9, EyeWide=1.4, MouthStretch=.2, MouthFrown=.7, MouthPress=.3); SAD = dict(BrowInnerUp=2, MouthFrown=1.4, EyeSquint=.5, MouthShrugLower=.6)
 FOCUS = dict(BrowDown=.7, EyeSquint=.4, EyeLookDown=.8, MouthPress=.5)
 
 
@@ -69,7 +69,7 @@ def cam(keys, shake=.006, fstop=2.8, focus=None, rot=0, track=None):
         if fo is g0: fo = lambda f: at(f) + V((0, 0, .02))
     for f in range(F0 - 1, F1 + 2):
         q = f / FPS * 1.1; j = V((noise.noise((q, 1, 0)), noise.noise((q, 5, 0)), noise.noise((q, 9, 0)))) * shake * 2; l = V(L(f)) + j; g = V(G(f)) + j * .4
-        o.location = l; d = g - l; o.rotation_quaternion = d.to_track_quat('-Z', 'Y') @ Euler((0, 0, R(rot + noise.noise((q, 13, 0)) * shake * 100))).to_quaternion(); c.lens = Z(f); c.dof.focus_distance = max(.05, (V(fo(f)) - l).length); el.data.energy = 1.5 * min(2.2, c.dof.focus_distance) ** 2; el.data.keyframe_insert('energy', frame=f)
+        o.location = l; d = g - l; o.rotation_quaternion = d.to_track_quat('-Z', 'Y') @ Euler((0, 0, R(rot + noise.noise((q, 13, 0)) * shake * 100))).to_quaternion(); c.lens = Z(f); c.dof.focus_distance = max(.05, (V(fo(f)) - l).length); el.data.energy = dict(s25=5.5, s21=3).get(A.shot, 1.5) * min(2.2, c.dof.focus_distance) ** 2; el.data.keyframe_insert('energy', frame=f)
         o.keyframe_insert('location', frame=f); o.keyframe_insert('rotation_quaternion', frame=f); c.keyframe_insert('lens', frame=f); c.dof.keyframe_insert('focus_distance', frame=f)
 
 
@@ -329,10 +329,10 @@ def s24():
 
 
 def s25():
-    ha = lambda k: (lambda f: (2.2 * math.sin(f * .95 + k), 0, 0)); laugh = lambda i: [(42 + .165 * k, dict(MouthSmile=3.1, CheekSquint=1.7, EyeSquint=.8, MouthUpperUp=.8, BrowOuterUp=.4, JawOpen=.62 if (k + i) % 2 else .34)) for k in range(13)]
+    ha = lambda k: (lambda f: (2.2 * math.sin(f * .95 + k), 0, 0)); laugh = lambda i: [(42 + .165 * k, dict(MouthSmile=3, CheekSquint=1.7, EyeSquint=.9, MouthUpperUp=.15, BrowOuterUp=.3, JawOpen=.46 if (k + i) % 2 else .26)) for k in range(13)]
     m = milo_(-.29, -1.95, 24, 'm_idle_neutral_02', step=1, adjust={'Spine1': ha(0), 'Head': lambda f: (-5 + 2 * math.sin(f * .95), -6, 3)}); p = prof_(.31, -2.0, -24, 'm_idle_neutral_01', step=1, adjust={'Spine1': ha(1.5), 'Head': lambda f: (-3 + 2 * math.sin(f * .95 + 1.5), 6, -3)}); emote(m, *laugh(0)); emote(p, *laugh(1))
     j = jake_(); emote(j, (T0, dict(MouthSmile=1, BrowInnerUp=2, MouthStretch=.7))); raise_hand(j, 30, 31)
-    mates(look=(0, -.5, 1.2), mood=dict(MouthSmile=3.2, CheekSquint=1.5, EyeSquint=.8, JawOpen=.45, MouthUpperUp=.3)); room(); cam([(42, (.0, -3.45, 1.46), (0, -1.9, 1.44), 28), (43.99, (.06, -3.95, 1.68), (0, -1.2, 1.26), 23)], fstop=8, focus=(0, -2.1, 1.5))
+    mates(look=(0, -.5, 1.2), mood=dict(MouthSmile=3.2, CheekSquint=1.5, EyeSquint=.8, JawOpen=.4)); room(); cam([(42, (.0, -3.45, 1.46), (0, -1.9, 1.44), 28), (43.99, (.06, -3.95, 1.68), (0, -1.2, 1.26), 23)], fstop=8, focus=(0, -2.1, 1.5))
 
 
 t_ = time.time(); globals()[A.shot]()
