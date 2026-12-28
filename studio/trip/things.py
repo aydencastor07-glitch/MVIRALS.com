@@ -3,7 +3,8 @@ import os, sys, math, random
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.join(HERE, '..', 'exam'), os.path.join(HERE, '..')]
 from room import *
 from mathutils import Quaternion, Euler
-from PIL import Image, ImageDraw, ImageFont
+import props
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
 B = os.path.join(HERE, '..', 'build'); HAND = f'{B}/caveat.ttf'; SANS = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'; SERIF = '/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf'
 if not os.path.exists(SERIF): SERIF = SANS
 
@@ -15,6 +16,19 @@ def art_envelope():
     for _ in range(9000): x, y = rnd.randrange(1410), rnd.randrange(720); c = rnd.randrange(-10, 10); d.line((x, y, x + rnd.randrange(14), y + rnd.randrange(-2, 3)), fill=(214 + c, 172 + c, 108 + c))
     ink = (22, 24, 60); d.text((705, 250), 'SCHOOL TRIP', font=ImageFont.truetype(HAND, 260), fill=ink, anchor='mm', stroke_width=7, stroke_fill=ink); d.text((705, 520), '$500', font=ImageFont.truetype(HAND, 290), fill=(150, 18, 22), anchor='mm', stroke_width=8, stroke_fill=(150, 18, 22))
     d.line((420, 630, 1000, 618), fill=(150, 18, 22), width=9); im.save(out); return out
+
+
+def art_board():
+    out = f'{B}/board_trip.png'
+    if os.path.exists(out): return out
+    im = Image.new('RGB', (1800, 675), (28, 62, 48)); rnd = random.Random(5); sm = Image.new('L', im.size, 0); q = ImageDraw.Draw(sm)
+    for _ in range(26): x, y = rnd.randint(0, 1800), rnd.randint(0, 675); q.line((x, y, x + rnd.randint(200, 600), y + rnd.randint(-60, 60)), fill=26, width=70)
+    im.paste((170, 190, 180), (0, 0), sm.filter(ImageFilter.GaussianBlur(28))); d = ImageDraw.Draw(im); f = lambda z: ImageFont.truetype(HAND, z); c, g = (232, 236, 226), (240, 205, 110)
+    d.text((900, 170), 'SCHOOL TRIP', font=f(230), fill=c, anchor='mm', stroke_width=3); d.line((440, 290, 1360, 282), fill=g, width=8)
+    d.text((900, 400), 'This Friday - bus leaves at 8:00', font=f(110), fill=c, anchor='mm', stroke_width=1); d.text((900, 550), '$500 saved!', font=f(120), fill=g, anchor='mm', stroke_width=2); im.save(out); return out
+
+
+props.board = art_board
 
 
 def art_bill():

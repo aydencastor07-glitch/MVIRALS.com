@@ -9,7 +9,7 @@ ap = argparse.ArgumentParser(); ap.add_argument('shot'); ap.add_argument('out');
 A = ap.parse_args(); FPS = 24
 WORDS = json.load(open(f'{HERE}/words.json'))
 SHOTS = dict(s01=(0, 1.72), s02=(1.72, 3.08), s03=(3.08, 5.03), s04=(5.03, 6.42), s05=(6.42, 8.12), s06=(8.12, 10.36), s07=(10.36, 11.28), s08=(11.28, 13.26), s09=(13.26, 14.88), s10=(14.88, 17.25),
-             s11=(17.25, 18.75), s12=(18.75, 20.42), s13=(20.42, 23.2), s14=(23.2, 24.15), s15=(24.15, 26.8), s16=(26.8, 27.85), s27=(27.85, 28.62), s17=(28.62, 31.1), s18=(31.1, 31.72), s19=(31.72, 32.95), s20=(32.95, 33.95), s21=(33.95, 37.1),
+             s11=(17.25, 18.75), s12=(18.75, 20.42), s13=(20.42, 23.2), s14=(23.2, 24.15), s15=(24.15, 26.8), s16=(26.8, 27.3), s28=(27.3, 27.85), s27=(27.85, 28.62), s17=(28.62, 31.1), s18=(31.1, 31.72), s19=(31.72, 32.95), s20=(32.95, 33.95), s21=(33.95, 37.1),
              s22=(37.1, 38.2), s23=(38.2, 39.85), s24=(39.85, 41.2), s25=(41.2, 43.2), s26=(43.2, 45.13))
 T0, T1 = SHOTS[A.shot]; F0, F1 = round(T0 * FPS), round(T1 * FPS); N = F1 - F0
 FILL = dict(s26=4.5, s24=2.4, s25=2.4, s19=.4, s01=.9, s23=0)
@@ -261,7 +261,7 @@ def s09():
 def s10():
     p = prof_(0, PY, 180, 'm_idle_angry_02', step=1, adjust={'Head': tw([(14.9, (4., 0., 0.)), (15.95, (4., 0., 0.)), (16.15, (2., -9., 0.))])}); speak(p, 'pack', 1.3); emote(p, (14.88, dict(ANGRY, EyeSquint=1.1)), (16.0, dict(ANGRY, MouthPress=.6)), (16.2, dict(ANGRY, MouthUpperUp=.7, NoseSneer=1.6)), (17.2, dict(ANGRY, MouthPress=1))); p.blink(15.75 * FPS)
     k = tw([(14.88, 0.), (15.95, 0.), (16.18, 1.)]); ik(p, 'R', lambda f: (V((.25, PY + .16, 1.02)).lerp(V((.70, PY - .10, 1.47)), k(f)) + V((0, 0, .004 * math.sin(f * 1.3))), V((-.1, .75, -.5)).lerp(V((1, -.22, .02)), k(f)), V((-1, 0, 0)).lerp(V((0, -.2, -1)), k(f)), 1), (.2, -.4, -1)); p.grip('R', {0: 40, 1: 2, 2: 72, 3: 78, 4: 80})
-    room(seats=()); cam([(14.88, (-.22, PY + 1.55, 1.42), (.02, 0, -.06), 42), (15.9, (-.16, PY + 1.40, 1.44), (.02, 0, -.06), 44), (16.25, (-.02, PY + 1.78, 1.42), (.21, 0, -.12), 27), (17.25, (.02, PY + 1.66, 1.42), (.21, 0, -.12), 27)], shake=.009, rot=-2, track=p)
+    room(seats=()); cam([(14.88, (-.22, PY + 1.55, 1.42), (.02, 0, -.06), 42), (15.9, (-.16, PY + 1.40, 1.44), (.02, 0, -.06), 44), (16.25, (-.02, PY + 1.78, 1.42), (.36, 0, -.10), 21), (17.25, (.02, PY + 1.66, 1.42), (.36, 0, -.10), 21)], shake=.009, rot=-2, track=p)
 
 
 # ---------------------------------------------------------------- the tiny voice
@@ -322,9 +322,13 @@ def s16():
         x, y = s[0] * COL, s[1] * ROW; dl = .07 * i; k = lambda f, dl=dl: ease(f / FPS - dl, 26.70, 27.06); bd = facing(x, y, J) * .40; q = tyler() if av == 'tyler' else mate(f'mate{i}', av); lk = facing(x, y, J) - bd; l0 = facing(x, y, (EX, EYY, 1.4)) * .5
         put(q, x, y, 0, CL[i % 4], offset=i * 17, step=1, adjust={n: (lambda f, w=w, k=k, lk=lk, l0=l0: (0, w * (l0 + (lk - l0) * k(f)), 0)) for n, w in (('Spine2', .22), ('Neck', .33), ('Head', .42))}); emote(q, (T0, dict(EyeWide=1, BrowOuterUp=.8)), (27.1, dict(BrowDown=1.2, EyeSquint=.6, MouthFrown=.6))); q.blink(26.86 * FPS + 2 * i)
         for f in range(F0 - 2, F1 + 3): q.root.rotation_euler = (0, 0, R(bd * k(f))); q.root.keyframe_insert('rotation_euler', frame=f)
-    f_ = put(mate('mate7', 'Male_Adult_01'), .50, -1.05, 158, 'm_idle_neutral_01', step=1, adjust={'Head': tw([(26.95, (0., 34., 0.)), (27.4, (0., 4., 0.))]), 'Neck': tw([(26.95, (0., 20., 0.)), (27.4, (0., 0., 0.))])}); emote(f_, (T0, dict(EyeWide=1, BrowOuterUp=.8)), (27.45, dict(BrowDown=1.2, EyeSquint=.7, MouthFrown=.6))); f_.blink(27.05 * FPS)
-    p = prof_(-.34, -1.75, 172, 'm_idle_angry_01', step=1, adjust={'Head': tw([(27.0, (0., 34., 0.)), (27.55, (2., 0., 0.))])}); emote(p, (T0, dict(BrowInnerUp=1, EyeWide=1)), (27.6, ANGRY)); room(seats=[s for s in ALL if s != (0, 1)])
-    cam([(26.8, (.02, ROW + .02, 1.40), (1.32, 0, 1.20), 30), (27.18, (.02, ROW + .02, 1.40), (1.28, -.05, 1.20), 31), (27.48, (.02, ROW - .10, 1.42), (-.02, -1.1, 1.36), 27), (27.85, (.02, ROW - .30, 1.42), (-.02, -1.1, 1.37), 30)], shake=.010, focus=(0, -.8, 1.3))
+    room(seats=[s for s in ALL if s != (0, 1)]); cam([(26.8, (.02, ROW + .02, 1.40), (1.34, 0, 1.18), 31), (27.3, (.05, ROW - .06, 1.40), (1.34, -.02, 1.19), 34)], shake=.008, focus=(COL, 0, 1.2))
+
+
+def s28():
+    f_ = put(mate('mate7', 'Male_Adult_01'), .42, -1.05, 192, 'm_idle_neutral_01', step=1, adjust={'Head': tw([(27.3, (0., 22., 0.)), (27.62, (0., 4., 0.))]), 'Neck': tw([(27.3, (0., 12., 0.)), (27.62, (0., 0., 0.))])}); emote(f_, (T0, dict(EyeWide=.8, BrowOuterUp=.8)), (27.6, dict(BrowDown=1.2, EyeSquint=.7, MouthFrown=.6))); f_.blink(27.42 * FPS)
+    p = prof_(-.34, -1.75, 172, 'm_idle_angry_01', step=1, adjust={'Head': tw([(27.3, (0., 30., 0.)), (27.7, (2., 0., 0.))])}); emote(p, (T0, dict(BrowInnerUp=1, EyeWide=1)), (27.7, ANGRY)); room(seats=[s for s in ALL if s != (0, 1)])
+    cam([(27.3, (.02, ROW - .40, 1.42), (.06, -1.1, 1.36), 29), (27.85, (.02, ROW - .62, 1.44), (.05, -1.1, 1.38), 31)], shake=.008, focus=(0, -1.2, 1.3))
 
 
 def s27():
@@ -336,13 +340,13 @@ def s17():
     j = jake_('m_sit_table_idle_nervous_01', step=1, adjust={'Head': lambda f: (-5., 13 * math.sin((f / FPS - 30.1) * 10) * ease(f / FPS, 30.1, 30.3) * (1 - ease(f / FPS, 30.95, 31.1)), 5.), 'Spine2': (-6, 0, 0)}); speak(j, 'notme', 1.3); G = dict(EyeWide=1.4, BrowInnerUp=1.4, BrowOuterUp=1.1); emote(j, (28.62, SHOCK), (28.9, G), (29.9, dict(BrowDownLeft=1.0, BrowOuterUpRight=1.5, EyeWide=.8)), (30.8, dict(G, MouthFrown=.6)), (31.1, dict(G, MouthPress=.7))); j.blink(29.42 * FPS)
     k = lambda f: ease(f / FPS, 28.6, 28.85); b = lambda f: .02 * math.sin(f * .8)
     for side, x in (('R', -1), ('L', 1)): ik(j, side, lambda f, x=x: ((x * (.22 + b(f)), ROW - .36, 1.13 + b(f)), (x * .25, -.18, 1), (0, -1, .15), k(f)), (x * .6, .1, -1)); j.grip(side, 8)
-    mates([(-1, 2), (0, 2), (1, 2)], look=(0, ROW, 1.2), mood=dict(BrowDown=.8, EyeSquint=.5)); room(); cam([(28.62, (.18, .02, 1.32), (0, 1.48, 1.19), 33), (31.1, (-.06, .24, 1.30), (0, 1.48, 1.205), 35)], shake=.010, focus=(0, 1.46, 1.25), rot=-2)
+    mates([(-1, 2), (0, 2), (1, 2)], look=(0, ROW, 1.2), mood=dict(BrowDown=.8, EyeSquint=.5)); room(); cam([(28.62, (.18, -.04, 1.32), (0, 1.48, 1.18), 29), (31.1, (-.06, .12, 1.30), (0, 1.48, 1.195), 31)], shake=.010, focus=(0, 1.46, 1.25), rot=-2)
 
 
 def s18():
     yaw = 20; a = emma_(EX, EYY, yaw, step=1, adjust={'Head': (2, 0, 0)}); emote(a, (T0, dict(BrowInnerUp=1.2, BrowDown=.4, MouthPress=.7, EyeWide=.5))); d = V((math.sin(R(yaw)), -math.cos(R(yaw)), 0)); s_ = V((d.y, -d.x, 0)); k = tw([(31.1, 0.), (31.38, 1.)])
     M = lambda f: page(V((EX, EYY, 1.27 + .10 * k(f))) + d * (.32 + .17 * k(f)) + s_ * .06, V((0, 0, 1)) - d * .05, d + V((0, 0, .05))); ph = phone(FOOT(), glow=1.35); move(ph, M)
-    ik(a, 'R', grab(M, (-.070, -.114, -.056), (.40, 1, .10), (.12, -.05, 1)), (-.6, .2, -1)); a.grip('R', {0: (14, 4, 6), 1: (6, 14, 12), 2: (7, 15, 12), 3: (8, 17, 13), 4: (10, 20, 14)}); mates([(-1, 2), (0, 2)], look=(EX, EYY, 1.5), mood=dict(EyeWide=1.1)); room()
+    ik(a, 'R', grab(M, (-.074, -.116, -.068), (.40, 1, .10), (.12, -.05, 1)), (-.6, .2, -1)); a.grip('R', {0: (14, 4, 6), 1: (6, 14, 12), 2: (7, 15, 12), 3: (8, 17, 13), 4: (10, 20, 14)}); mates([(-1, 2), (0, 2)], look=(EX, EYY, 1.5), mood=dict(EyeWide=1.1)); room()
     e = V((EX, EYY, 0)); c = e + d * .49 + s_ * .06 + V((0, 0, 1.372)); cam([(31.1, e + d * 1.35 + V((0, 0, 1.47)), e + V((0, 0, 1.38)), 36), (31.36, e + d * 1.20 + V((0, 0, 1.44)), c, 38), (31.72, c + d * .27 + V((0, 0, .012)), c, 38)], shake=.004, focus=c)
 
 
