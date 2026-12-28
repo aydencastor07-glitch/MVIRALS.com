@@ -55,3 +55,48 @@ def grow(a, line='young', count=24000, top=.034, side=.009, back=.014, comb=(0, 
     hc = bpy.data.hair_curves.new(a.name + '_hair'); hc.add_curves([K] * len(tones)); hc.position_data.foreach_set('vector', np.array([tuple(v) for v in pos], np.float32).ravel())
     at = hc.attributes.get('radius') or hc.attributes.new('radius', 'FLOAT', 'POINT'); at.data.foreach_set('value', np.array(rad, np.float32)); ca = hc.attributes.new('tone', 'FLOAT_COLOR', 'CURVE'); ca.data.foreach_set('color', np.array(tones, np.float32).ravel())
     ob = bpy.data.objects.new(a.name + '_hair', hc); bpy.context.scene.collection.objects.link(ob); hc.materials.append(strand_material(a.name + '_strand')); a.attach(ob); return ob
+
+
+def bob(a, count=26000, tone=(.10, .050, .026), end=-.135, fringe=.020, radius=.00007, seed=2, skirt=.008):
+    """Chin-length bob with a fringe. Strands fall from a centre crown, slide over the skull and hang; `end` / `fringe` are heights from the eyes."""
+    import bmesh; from mathutils.bvhtree import BVHTree
+    bpy.context.view_layer.update(); mob = getattr(a, 'head_mesh', None) or a.mesh; me = mob.data; mw = mob.matrix_world.copy()
+    eye = (a.arm.matrix_world @ a.arm.data.bones['Bip01 REye'].matrix_local.translation + a.arm.matrix_world @ a.arm.data.bones['Bip01 LEye'].matrix_local.translation) / 2
+    hi = {i for i, m in enumerate(me.materials) if m == a.mats['head']}
+    if a.mats.get('opacity') in list(me.materials):                      # only the eyelashes stay
+        oi = {i for i, m in enumerate(me.materials) if m == a.mats['opacity']}; bm = bmesh.new(); bm.from_mesh(me)
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index in oi and not (abs((mw @ f.calc_center_median()).z - eye.z) < .014 and (mw @ f.calc_center_median()).y < eye.y + .012)], context='FACES'); bm.to_mesh(me); bm.free()
+    P = [mw @ v.co for v in me.vertices]; me.calc_loop_triangles(); tr = [t for t in me.loop_triangles if t.material_index in hi]; bvh = BVHTree.FromPolygons(P, [tuple(t.vertices) for t in tr])
+    top = max(p.z for p in P); H = [p for p in P if p.z > eye.z + .03]; y0, y1 = min(p.y for p in H), max(p.y for p in H); cy = (y0 + y1) / 2; hr = max(abs(p.x) for p in H); crown = Vector((0, cy + .012, top))
+    T, W = [], []
+    for t in tr:
+        q = [P[i] for i in t.vertices]; c = (q[0] + q[1] + q[2]) / 3; an = math.degrees(math.atan2(abs(c.x), -(c.y - cy))); low = .066 if an < 40 else .066 - (an - 40) * .0014 if an < 80 else .012 - (an - 80) * .0009
+        if c.z - eye.z > low: T.append(q); W.append((q[1] - q[0]).cross(q[2] - q[0]).length)
+    rnd = random.Random(seed); K = 16; pos, rad, col = [], [], []
+    for q in rnd.choices(T, weights=W, k=count):
+        r1, r2 = math.sqrt(rnd.random()), rnd.random(); p = q[0] * (1 - r1) + q[1] * r1 * (1 - r2) + q[2] * r1 * r2; an = math.degrees(math.atan2(p.x, -(p.y - cy))); h = (p.z - eye.z) / (top - eye.z)
+        front = abs(an) < 50 + rnd.gauss(0, 3) and p.y < cy - .015; lift = .0025 + skirt * rnd.random() ** .8 * (.45 + .55 * h); lock = noise.noise(Vector((an * .11, h * 3, seed))); lift += lock * .0035
+        zend = eye.z + (fringe + abs(an) * -.00012 + lock * .006 + rnd.gauss(0, .0022) if front else end + lock * .012 + rnd.gauss(0, .005) + .012 * max(0, 1 - abs(abs(an) - 90) / 60))
+        out = Vector((p.x - crown.x, p.y - crown.y, 0)); out = out.normalized() if out.length > 1e-4 else Vector((0, -1, 0))
+        if front: out = Vector((p.x / hr * .55, -1, 0)).normalized()
+        elif p.y < cy + .02: out = (out + Vector((math.copysign(1.1, p.x or 1), .25, 0))).normalized()
+        n = bvh.find_nearest(p)[1]; x = p - n * .001; tg = out - n * out.dot(n); d = (n * .22 + tg * 1.0 + Vector((0, 0, -.25))).normalized(); L = 0; path = [x.copy()]; stp = .0085
+        for _ in range(70):
+            d = (d * .74 + Vector((0, 0, -1)) * .26 + out * .015 * (1 if x.z > eye.z + .07 else 0)).normalized(); x = x + d * stp; near = bvh.find_nearest(x, .09)
+            if near[0] is not None:
+                v = x - near[0]; dist = v.length if v.dot(near[1]) > 0 else -v.length; want = min(lift, .002 + len(path) * .0018)
+                if dist < want: x = near[0] + near[1] * want; d = (x - path[-1]).normalized()
+                elif not front and dist > want + .002 and x.z > eye.z - .03: x = x.lerp(near[0] + near[1] * want, .45); d = (x - path[-1]).normalized()
+            if not front and x.z < eye.z - .03:                             # hang straight below the ears, tips turn in
+                t = (eye.z - .03 - x.z) / .11; c2 = Vector((0, cy, 0)); rr = Vector((x.x, x.y - cy, 0)); want = hr + .006 + lift * .6 - .010 * max(0, t - .45); rl = rr.length
+                if abs(math.degrees(math.atan2(x.x, -(x.y - cy)))) > 52: rr = rr.normalized() * (rl * .6 + want * .4); x.x, x.y = rr.x, rr.y + cy
+            path.append(x.copy())
+            if x.z < zend: break
+        # keep the face clear
+        if not front: path = [Vector((math.copysign(max(abs(v.x), hr * .90), v.x), v.y, v.z)) if v.y < cy - .035 and v.z < eye.z + .035 else v for v in path]
+        m_ = len(path) - 1
+        for k in range(K): f = k / (K - 1) * m_; i = min(int(f), m_ - 1); pos.append(path[i].lerp(path[i + 1], f - i)); rad.append(radius * (1 - .6 * (k / (K - 1)) ** 3))
+        g = rnd.uniform(.7, 1.35) * (1 + .35 * lock); col.append((*[min(1, c * g) for c in tone], 1))
+    hc = bpy.data.hair_curves.new(a.name + '_hair'); hc.add_curves([K] * len(col)); hc.position_data.foreach_set('vector', np.array([tuple(v) for v in pos], np.float32).ravel())
+    at = hc.attributes.get('radius') or hc.attributes.new('radius', 'FLOAT', 'POINT'); at.data.foreach_set('value', np.array(rad, np.float32)); ca = hc.attributes.new('tone', 'FLOAT_COLOR', 'CURVE'); ca.data.foreach_set('color', np.array(col, np.float32).ravel())
+    ob = bpy.data.objects.new(a.name + '_hair', hc); bpy.context.scene.collection.objects.link(ob); hc.materials.append(strand_material(a.name + '_strand', .30)); a.attach(ob); return ob

@@ -2,7 +2,7 @@
 import os, subprocess, sys
 from kit import *
 from actors import Actor, RB
-import groom
+import groom, math
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -71,3 +71,51 @@ def mate(name, avatar):
 
 def jake(name='jake'):
     a = smooth(Actor(name, 'Male_Adult_16')); groom.grow(a, 'young', 42000, top=.027, side=.008, back=.012, comb=(.35, -.95, .22), clump=.75, tone=(.52, .34, .15), radius=.000062); return a
+
+
+def glasses(a, metal=(.42, .30, .16), r=.0235, wire=.0013):
+    """Thin round frames sized from the eyes, pinned to the head."""
+    bpy.context.view_layer.update(); L_, R_ = (a.arm.matrix_world @ a.arm.data.bones[f'Bip01 {s}Eye'].matrix_local.translation for s in 'LR'); c = (L_ + R_) / 2; dx = abs(L_.x - R_.x) / 2 + .001; y = c.y - .030; z = c.z - .003
+    m = mat(a.name + '_frame', metal, .22, 1); gl = pane('lens', (.97, .98, .98), .035, .6)
+    st = []; lens = []
+    for s in (-1, 1):
+        ring = [(c.x + s * dx + r * math.cos(R(k * 15)), y + .006 * abs(math.cos(R(k * 15))) * (1 if s * math.cos(R(k * 15)) > 0 else 0), z + r * .94 * math.sin(R(k * 15))) for k in range(25)]; st.append([(p, 1) for p in ring]); lens.append(ring[:24])
+        x0 = c.x + s * (dx + r); st.append([((x0 - s * .001, y + .005, z + .006), 1), ((x0 + s * .010, y + .012, z + .008), 1.1), ((c.x + s * .072, y + .050, z + .004), 1.1), ((c.x + s * .076, y + .095, z - .002), 1.1), ((c.x + s * .074, y + .118, z - .020), 1.1)])
+    st.append([((c.x - dx + r - .001, y, z + .005), 1), ((c.x, y - .004, z + .010), 1), ((c.x + dx - r + .001, y, z + .005), 1)])
+    ob = tube(a.name + '_glasses', st, wire, m); ln = mesh(a.name + '_lens', [p for q in lens for p in q], [tuple(range(24)), tuple(range(24, 48))], gl, smooth=False); ln.visible_shadow = False
+    for o in (ob, ln): a.attach(o)
+    return ob
+
+
+def drop_island(a, at, reach=.012):
+    """Delete a small loose piece of the mesh (piercing, stud...) around a rest-pose point."""
+    import bmesh
+    mw = a.mesh.matrix_world; bm = bmesh.new(); bm.from_mesh(a.mesh.data); seen = set(); dead = []
+    for v in bm.verts:
+        if v in seen: continue
+        isl, st = [], [v]; seen.add(v)
+        while st:
+            q = st.pop(); isl.append(q)
+            for e in q.link_edges:
+                o = e.other_vert(q)
+                if o not in seen: seen.add(o); st.append(o)
+        if len(isl) < 200 and all((mw @ q.co - Vector(at)).length < reach for q in isl): dead += isl
+    bmesh.ops.delete(bm, geom=dead, context='VERTS'); bm.to_mesh(a.mesh.data); bm.free()
+
+
+def emma(name='emma'):
+    """The quiet girl: fringe, round glasses, hoodie."""
+    import numpy as np
+    from PIL import Image
+    a = smooth(Actor(name, 'Female_Adult_12')); out = f'{HERE}/build/emma_body.png'; t = a.mats['body'].node_tree.nodes['color']
+    if not os.path.exists(out):                                         # black hoodie -> mustard, green and purple trims -> cream
+        c = np.asarray(Image.open(bpy.path.abspath(t.image.filepath)).convert('RGB')).astype(np.float32) / 255; h = c.shape[0]; y, x = np.mgrid[0:h, 0:h] / h; lum = c.mean(2); sat = c.max(2) - c.min(2)
+        zone = ((x > .315) & (x < .685) & (y < .84)) | ((y > .295) & (y < .487)) | ((y > .80) & (x > .27) & (x < .73)); skin = (c[..., 0] > c[..., 2] + .12) & (c[..., 0] > .35); trim = zone & (sat > .17) & ~skin; cloth = zone & ~trim & ~skin & (lum < .42)
+        k = np.clip(lum / .135, .25, 2.1)[..., None] ** .75; new = np.array([.80, .53, .13], np.float32) * k * .86; c = np.where(cloth[..., None], new, c); c = np.where(trim[..., None], np.array([.88, .84, .74], np.float32) * np.clip(c.max(2) / .6, .5, 1.1)[..., None], c)
+        Image.fromarray((c.clip(0, 1) * 255).astype('uint8')).save(out)
+    t.image = bpy.data.images.load(out, check_existing=True); drop_island(a, (.015, -.051, 1.547)); groom.bob(a); glasses(a, r=.0205, wire=.0010); return a
+
+
+def tyler(name='tyler'):
+    """The teacher's favourite: side parting, ironed shirt."""
+    a = smooth(Actor(name, 'Male_Adult_08')); groom.grow(a, 'young', 42000, top=.026, side=.008, back=.011, comb=(-1.0, .12, -.05), clump=.28, tone=(.085, .045, .022), radius=.000065, seed=8); return a

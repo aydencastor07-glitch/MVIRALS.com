@@ -45,6 +45,27 @@ def mat(name, color, rough=0.6, metal=0.0, emit=0.0, sss=0.0, bump=0.0, bump_sca
     return m
 
 
+def pane(name, tint=(.88, .94, .93), low=.03, high=.75):
+    """Thin window glass on a flat sheet, correct from both sides."""
+    m = bpy.data.materials.get(name)
+    if m:
+        return m
+    m = mat(name, tint, .03)
+    nt = m.node_tree
+    N, L = nt.nodes, nt.links
+    out = next(n for n in N if n.type == 'OUTPUT_MATERIAL')
+    mx, tr, gs, lw, pw, ma = (N.new('ShaderNode' + t) for t in ('MixShader', 'BsdfTransparent', 'BsdfGlossy', 'LayerWeight', 'Math', 'Math'))
+    tr.inputs[0].default_value = (*tint, 1)
+    gs.inputs['Roughness'].default_value = .02
+    pw.operation, ma.operation = 'POWER', 'MULTIPLY_ADD'
+    lw.inputs[0].default_value = .5
+    pw.inputs[1].default_value = 5
+    ma.inputs[1].default_value, ma.inputs[2].default_value = high, low
+    L.new(lw.outputs['Facing'], pw.inputs[0]); L.new(pw.outputs[0], ma.inputs[0]); L.new(ma.outputs[0], mx.inputs[0])
+    L.new(tr.outputs[0], mx.inputs[1]); L.new(gs.outputs[0], mx.inputs[2]); L.new(mx.outputs[0], out.inputs[0])
+    return m
+
+
 def link(ob, parent=None, material=None):
     bpy.context.scene.collection.objects.link(ob)
     if parent:

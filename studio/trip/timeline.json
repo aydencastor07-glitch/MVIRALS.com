@@ -1,0 +1,125 @@
+{
+ "tempo": 1.05,
+ "total": 45.129,
+ "segments": {
+  "hook": {
+   "voice": "milo",
+   "src": 0.2,
+   "out": 5.4,
+   "start": 0.0,
+   "end": 4.952
+  },
+  "saved": {
+   "voice": "milo",
+   "src": 5.76,
+   "out": 8.02,
+   "start": 5.072,
+   "end": 7.225
+  },
+  "stole": {
+   "voice": "prof",
+   "src": 0.1,
+   "out": 2.36,
+   "start": 8.175,
+   "end": 10.327
+  },
+  "thief": {
+   "voice": "prof",
+   "src": 2.54,
+   "out": 3.22,
+   "start": 10.387,
+   "end": 11.035
+  },
+  "swear": {
+   "voice": "milo",
+   "src": 8.34,
+   "out": 10.28,
+   "start": 11.335,
+   "end": 13.182
+  },
+  "friends": {
+   "voice": "milo",
+   "src": 10.53,
+   "out": 12.12,
+   "start": 13.302,
+   "end": 14.817
+  },
+  "pack": {
+   "voice": "prof",
+   "src": 3.56,
+   "out": 5.74,
+   "start": 14.937,
+   "end": 17.013
+  },
+  "door": {
+   "voice": "milo",
+   "src": 12.5,
+   "out": 15.58,
+   "start": 17.313,
+   "end": 20.246
+  },
+  "wait": {
+   "voice": "emma",
+   "src": 0.18,
+   "out": 2.9,
+   "start": 20.466,
+   "end": 23.057
+  },
+  "emma": {
+   "voice": "milo",
+   "src": 15.86,
+   "out": 19.33,
+   "start": 23.357,
+   "end": 26.661
+  },
+  "turned": {
+   "voice": "milo",
+   "src": 19.56,
+   "out": 21.32,
+   "start": 26.861,
+   "end": 28.538
+  },
+  "notme": {
+   "voice": "jake",
+   "src": 0.1,
+   "out": 2.66,
+   "start": 28.698,
+   "end": 31.136
+  },
+  "tyler": {
+   "voice": "milo",
+   "src": 21.54,
+   "out": 23.8,
+   "start": 31.386,
+   "end": 33.538
+  },
+  "sorry": {
+   "voice": "prof",
+   "src": 6.22,
+   "out": 9.32,
+   "start": 33.988,
+   "end": 36.94
+  },
+  "again": {
+   "voice": "prof",
+   "src": 9.76,
+   "out": 10.44,
+   "start": 37.19,
+   "end": 37.838
+  },
+  "why": {
+   "voice": "milo",
+   "src": 24.13,
+   "out": 25.2,
+   "start": 39.938,
+   "end": 40.957
+  },
+  "because": {
+   "voice": "emma",
+   "src": 3.26,
+   "out": 5.12,
+   "start": 41.257,
+   "end": 43.029
+  }
+ }
+}
