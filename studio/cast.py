@@ -119,3 +119,57 @@ def emma(name='emma'):
 def tyler(name='tyler'):
     """The teacher's favourite: side parting, ironed shirt."""
     a = smooth(Actor(name, 'Male_Adult_08')); groom.grow(a, 'young', 42000, top=.026, side=.008, back=.011, comb=(-1.0, .12, -.05), clump=.28, tone=(.085, .045, .022), radius=.000065, seed=8); return a
+
+
+# ---------------------------------------------------------------- episode 3: the photo in the wallet
+def _paint(src, name, fn):
+    """Cached repaint of a colour texture."""
+    import numpy as np
+    from PIL import Image
+    out = f'{HERE}/build/{name}.png'
+    if not os.path.exists(out):
+        c = np.asarray(Image.open(bpy.path.abspath(src)).convert('RGB')).astype(np.float32) / 255; h = c.shape[0]; y, x = np.mgrid[0:h, 0:h] / h
+        Image.fromarray((fn(c, x, y, c.mean(2), c.max(2) - c.min(2)).clip(0, 1) * 255).astype('uint8')).save(out)
+    return bpy.data.images.load(out, check_existing=True)
+
+
+def leo(name='leo'):
+    """Milo's twin: the very same face, a full head of hair, denim jacket."""
+    import numpy as np
+    from PIL import Image, ImageFilter
+    a = Actor(name, 'Male_Adult_12'); a.swap_head(Actor(name + '_h', 'Male_Adult_07'), f'{HERE}/build/milo_head'); a.round_skull()
+    h = a.mats['head'].node_tree.nodes['color']; full = f'{RB}/Assets/Avatars/Adults/Male_Adult_07/Textures/m013_head_color.tga'
+
+    def unshaved(c, x, y, lum, sat):                     # Milo's face and brows, with the original hair paint around them
+        o = Image.open(full).convert('RGB').resize(c.shape[1::-1]); o = np.asarray(o).astype(np.float32) / 255
+        z = ((o.mean(2) < lum * .80) & (y < .46) & ~((abs(x - .5) < .155) & (y > .125))).astype(np.float32); z = np.asarray(Image.fromarray((z * 255).astype('uint8')).filter(ImageFilter.GaussianBlur(5))).astype(np.float32)[..., None] / 255
+        return c * (1 - z) + o * z
+    h.image = _paint(h.image.filepath, 'leo_head', unshaved)
+    t = a.mats['body'].node_tree.nodes['color']
+
+    def hands(c, x, y, lum, sat):                        # same skin as his brother, detail kept
+        z = (y > .825) & ((x < .245) | (x > .755)) & (sat > .10)
+        bl = lambda q: np.asarray(Image.fromarray((q * 255).astype('uint8')).filter(ImageFilter.GaussianBlur(22))).astype(np.float32) / 255
+        w = bl(z.astype(np.float32)) + 1e-3; k = (lum / np.maximum(.04, bl(lum * z) / w)).clip(.45, 1.6) ** .65; m = bl(z.astype(np.float32) * 1.0)[..., None]; m = np.where(z[..., None], 1.0, m * 0)
+        return c * (1 - m) + np.array([.690, .455, .325], np.float32) * k[..., None] * m
+    t.image = _paint(t.image.filepath, 'leo_body', hands)
+    groom.grow(a, 'twin', 60000, top=.032, side=.011, back=.015, comb=(-.50, -.95, .20), clump=.62, tone=(.066, .038, .022), radius=.000072, seed=11); return a
+
+
+def claire(name='claire'):
+    """Leo's mother, 55: greying chestnut hair tied back, dusty rose jumper over a pale blouse."""
+    import numpy as np
+    a = smooth(Actor(name, 'Female_Adult_02')); t = a.mats['body'].node_tree.nodes['color']
+
+    def wool(c, x, y, lum, sat):
+        z = (((x > .335) & (x < .665) & (y < .765)) | ((y > .285) & (y < .52) & (x > .05) & (x < .95))) & (c[..., 2] < c[..., 0] + .004) & (lum > .25)
+        return np.where(z[..., None], np.array([.66, .33, .31], np.float32) * (lum / .74)[..., None] ** 1.35, c)
+    t.image = _paint(t.image.filepath, 'claire_body', wool)
+    h = a.mats['head'].node_tree.nodes['color']; raw = h.image.filepath
+
+    def silver(c, x, y, lum, sat):                      # scalp paint and ponytail follow the strands
+        z = np.clip((.34 - lum) / .08, 0, 1) * (((y < .50) & ((x < .20) | (x > .80) | (y < .22))) | ((y > .62) & (x > .22)))
+        return c * (1 - z[..., None]) + (c * 1.25 + np.array([.045, .042, .040], np.float32)) * z[..., None]
+    h.image = _paint(raw, 'claire_head', silver); 
+    m = a.mats['opacity'].node_tree; b = next(n for n in m.nodes if n.type == 'BSDF_PRINCIPLED'); g = m.nodes.new('ShaderNodeVectorMath'); g.operation = 'MULTIPLY_ADD'; g.inputs[1].default_value = (3.0, 2.7, 2.5); g.inputs[2].default_value = (.045, .036, .030); m.links.new(m.nodes['color'].outputs[0], g.inputs[0]); m.links.new(g.outputs[0], b.inputs['Base Color'])
+    groom.swept(a, tone=(.150, .085, .048), grey=.10); return a

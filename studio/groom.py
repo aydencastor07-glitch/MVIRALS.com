@@ -5,7 +5,8 @@ from mathutils import Vector, noise
 
 # hairline: lowest hair height above the eyes (m) by angle round the head, 0 = face, 180 = back
 LINE = dict(young=[(0, .058), (30, .058), (48, .046), (62, .030), (76, -.012), (86, -.012), (92, .024), (112, .022), (124, -.020), (150, -.062), (180, -.070)],
-            receding=[(0, .098), (22, .092), (40, .068), (58, .040), (74, -.006), (86, -.008), (92, .026), (112, .024), (124, -.020), (150, -.060), (180, -.066)])
+            receding=[(0, .098), (22, .092), (40, .068), (58, .040), (74, -.006), (86, -.008), (92, .026), (112, .024), (124, -.020), (150, -.060), (180, -.066)],
+            twin=[(0, .076), (26, .073), (46, .056), (62, .032), (76, -.012), (86, -.012), (92, .024), (112, .022), (124, -.020), (150, -.062), (180, -.070)])
 
 
 def strand_material(name, rough=.34):
@@ -100,3 +101,34 @@ def bob(a, count=26000, tone=(.10, .050, .026), end=-.135, fringe=.020, radius=.
     hc = bpy.data.hair_curves.new(a.name + '_hair'); hc.add_curves([K] * len(col)); hc.position_data.foreach_set('vector', np.array([tuple(v) for v in pos], np.float32).ravel())
     at = hc.attributes.get('radius') or hc.attributes.new('radius', 'FLOAT', 'POINT'); at.data.foreach_set('value', np.array(rad, np.float32)); ca = hc.attributes.new('tone', 'FLOAT_COLOR', 'CURVE'); ca.data.foreach_set('color', np.array(col, np.float32).ravel())
     ob = bpy.data.objects.new(a.name + '_hair', hc); bpy.context.scene.collection.objects.link(ob); hc.materials.append(strand_material(a.name + '_strand', .30)); a.attach(ob); return ob
+
+
+def swept(a, tie=(0, .105, -.035), count=42000, tone=(.17, .11, .07), grey=.15, length=.075, lift=.0032, radius=.00006, seed=3, dark=.30):
+    """Hair pulled back into a low ponytail: strands start wherever the head texture is painted as hair and hug the skull toward `tie` (offset from the eyes).
+    The avatar's own ponytail stays."""
+    from mathutils.bvhtree import BVHTree
+    bpy.context.view_layer.update(); mob = getattr(a, 'head_mesh', None) or a.mesh; me = mob.data; mw = mob.matrix_world.copy()
+    eye = (a.arm.matrix_world @ a.arm.data.bones['Bip01 REye'].matrix_local.translation + a.arm.matrix_world @ a.arm.data.bones['Bip01 LEye'].matrix_local.translation) / 2; tie = eye + Vector(tie)
+    hi = {i for i, m in enumerate(me.materials) if m == a.mats['head']}; img = a.mats['head'].node_tree.nodes['color'].image; W, H = img.size; px = np.empty(W * H * 4, np.float32); img.pixels.foreach_get(px); px = px.reshape(H, W, 4)
+    ev = mob.evaluated_get(bpy.context.evaluated_depsgraph_get()); em = ev.to_mesh(); bvh = BVHTree.FromPolygons([mw @ v.co for v in em.vertices], [tuple(q.vertices) for q in em.polygons if q.material_index in hi]); ev.to_mesh_clear()
+    P = [mw @ v.co for v in me.vertices]; uv = me.uv_layers.active.data; me.calc_loop_triangles(); T, wt = [], []
+    for t in me.loop_triangles:
+        q = [P[i] for i in t.vertices]; c = (q[0] + q[1] + q[2]) / 3
+        if t.material_index in hi and c.z > eye.z - .05 and c.y > eye.y - .02: T.append((q, [uv[l].uv.copy() for l in t.loops])); wt.append((q[1] - q[0]).cross(q[2] - q[0]).length)
+    rnd = random.Random(seed); K = 9; pos, rad, col = [], [], []
+    for q, U in rnd.choices(T, weights=wt, k=count * 2):
+        if len(col) >= count: break
+        r1, r2 = math.sqrt(rnd.random()), rnd.random(); w = (1 - r1, r1 * (1 - r2), r1 * r2); p = q[0] * w[0] + q[1] * w[1] + q[2] * w[2]; u = U[0] * w[0] + U[1] * w[1] + U[2] * w[2]
+        if u.y < .42 or px[int(u.y * H) % H, int(u.x * W) % W, :3].mean() > dark or (tie - p).length < .03: continue
+        hit = bvh.find_nearest(p, .02)
+        if not hit[0]: continue
+        x = hit[0] - hit[1] * .0008; L = length * rnd.uniform(.6, 1.1); lock = noise.noise(p * 55); hgt = lift * (.35 + .9 * rnd.random()) * (1 + .5 * lock); wander = Vector((noise.noise(p * 40), 0, noise.noise(p * 40 + Vector((9, 0, 0))))) * .22; path = [x.copy()]
+        for k in range(1, K):
+            f = k / (K - 1); d = (tie - x); far = d.length; d = d.normalized() + wander * (1 - f) + Vector((0, 0, .35 * min(1, far / .12) * (1 - f))); x = x + d.normalized() * min(L / (K - 1), far * .5); h2 = bvh.find_nearest(x, .06)
+            if h2[0]: x = h2[0] + h2[1] * (hgt * min(1, f * 2.2) * (1 - .35 * f))
+            path.append(x.copy())
+        for k, v in enumerate(path): pos.append(v); rad.append(radius * (1 - .7 * (k / (K - 1)) ** 2))
+        g = rnd.uniform(.65, 1.35) * (1 + .4 * lock); temple = 1.8 if p.y < eye.y + .055 and p.z < eye.z + .07 else 1; col.append((*[c * g for c in ((.46, .43, .40) if rnd.random() < grey * temple else tone)], 1))
+    hc = bpy.data.hair_curves.new(a.name + '_hair'); hc.add_curves([K] * len(col)); hc.position_data.foreach_set('vector', np.array([tuple(v) for v in pos], np.float32).ravel())
+    at = hc.attributes.get('radius') or hc.attributes.new('radius', 'FLOAT', 'POINT'); at.data.foreach_set('value', np.array(rad, np.float32)); ca = hc.attributes.new('tone', 'FLOAT_COLOR', 'CURVE'); ca.data.foreach_set('color', np.array(col, np.float32).ravel())
+    ob = bpy.data.objects.new(a.name + '_hair', hc); bpy.context.scene.collection.objects.link(ob); hc.materials.append(strand_material(a.name + '_strand', .32)); a.attach(ob); return ob
