@@ -3,6 +3,8 @@
 - From https://github.com/KhronosGroup/glTF-Sample-Assets (credit required, CC-BY 4.0):
   "Sheen Wood Leather Sofa", "Diffuse Transmission Plant", "Car Concept"
 - Voices: ElevenLabs (Liam = Milo, Silas = delivery guy)
+- Episode 2 (stolen school-trip money) shows only the "Diffuse Transmission Plant":
+  Eric Chadwick (Darmstadt Graphics Group GmbH), CC BY 4.0
 Check each model's LICENSE.md for the exact author line before publishing.
 
 ## Fonts (SIL Open Font License 1.1)
