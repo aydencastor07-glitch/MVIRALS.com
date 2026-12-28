@@ -2,6 +2,7 @@
 import os, sys, math, random
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.join(HERE, '..', 'exam'), os.path.join(HERE, '..')]
 from room import *
+from mathutils import Quaternion, Euler
 from PIL import Image, ImageDraw, ImageFont
 B = os.path.join(HERE, '..', 'build'); HAND = f'{B}/caveat.ttf'; SANS = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'; SERIF = '/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf'
 if not os.path.exists(SERIF): SERIF = SANS

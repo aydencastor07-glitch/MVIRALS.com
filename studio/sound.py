@@ -2,7 +2,7 @@
   sound.py bed SRC.wav OUT.wav SECONDS    calm part of the track, looped to any length
   sound.py voice IN OUT.wav               even, loud, clear voice"""
 import sys, subprocess, numpy as np, scipy.io.wavfile as wv
-from scipy.signal import butter, sosfiltfilt
+from scipy.signal import butter, sosfiltfilt, fftconvolve
 SR = 44100
 BPM, BARS = 130.0, 16               # calm section = 16 bars, the drop starts right after
 
@@ -22,7 +22,7 @@ def bed(src, out, secs):
     n = int(round(L * SR)); end = min(n, int((d - .012) * SR)); f = int(.045 * SR)
     seg = x[:end].copy()
     # flatten slow swells so the voice always has the same room
-    env = np.sqrt(np.convolve((seg ** 2).mean(1), np.ones(SR * 2) / (SR * 2), 'same') + 1e-9)
+    env = np.sqrt(np.maximum(fftconvolve((seg ** 2).mean(1), np.ones(SR * 2) / (SR * 2), 'same'), 0) + 1e-9)
     seg *= np.clip((np.median(env) / env) ** .6, .5, 1.8)[:, None]
     ramp = np.sin(np.linspace(0, np.pi / 2, f))[:, None]
     seg[-f:] *= ramp[::-1]

@@ -105,13 +105,14 @@ def bus(inside=True, skip=(), nobench=(), door_open=False, sign='SCHOOL BUS', ro
     def cap(y, out, front):
         sec = arc(W, 24); n = len(sec); zb = 2.36 if front else 2.34
         mesh('cap', [(x, y, z) for x, z in sec] + [(x, y, zb) for x, _ in sec], [(i, i + 1, n + i + 1, n + i) for i in range(n - 1)], ye, e, smooth=False).modifiers.new('s', 'SOLIDIFY').thickness = .05
+        mesh('capin', [(x * .97, y - out * .058, z - .03) for x, z in sec] + [(x * .97, y - out * .058, zb) for x, _ in sec], [(i, i + 1, n + i + 1, n + i) for i in range(n - 1)], li, e, smooth=False)
         zl = 1.62 if front else 1.55
         box('low', (2 * W, .05, zl - .62), ye, (0, y, (zl + .62) / 2), e, .02); box('lowin', (2 * W - .08, .02, zl - FL), li, (0, y - out * .035, (zl + FL) / 2), e, .004)
         for x in (-W + .05, 0, W - .05): box('pillar', (.09 if x else .05, .05, zb - zl + .04), ye, (x, y, (zb + zl) / 2), e, .015)
         for s in (-1, 1): g = box('screen', (W - .09, .006, zb - zl), gl, (s * W / 2, y, (zb + zl) / 2), e, 0); g.visible_shadow = False
-        box('signb', (1.10, .03, .20), mat('signy', (.92, .56, .02), .4), (0, y + out * .035, 2.62), e, .012); text(sign, .155, bk, (0, y + out * .056, 2.62), (R(90), 0, 0 if out < 0 else R(180)), e, .001)
+        box('signb', (1.10, .03, .20), mat('signy', (.92, .56, .02), .4), (0, y + out * .058, 2.62), e, .008); text(sign, .155, bk, (0, y + out * .0755, 2.62), (R(90), 0, 0 if out < 0 else R(180)), e, .001)
         for s in (-1, 1):
-            for x, c in ((.70, (.9, .25, .01)), (.90, (.75, .012, .01))): box('hoodl', (.17, .03, .17), bk, (s * x, y + out * .03, 2.60), e, .02); o = ball('lampr', .062, mat('lamp%.2f' % c[1], c, .15, emit=.35, coat=1), e, (s * x, y + out * .045, 2.60), (1, .35, 1))
+            for x, c in ((.70, (.9, .25, .01)), (.90, (.75, .012, .01))): box('hoodl', (.17, .03, .17), bk, (s * x, y + out * .052, 2.60), e, .02); o = ball('lampr', .062, mat('lamp%.2f' % c[1], c, .15, emit=.35, coat=1), e, (s * x, y + out * .068, 2.60), (1, .35, 1))
     cap(Y1, -1, True); cap(Y2, 1, False)
     box('bumper', (2 * W + .02, .10, .22), bk, (0, Y2 + .07, .66), e, .02)
     for s in (-1, 1):
@@ -198,5 +199,5 @@ def tufts(e, x0, x1, y0, y1, n=26000, seed=6, h=(.05, .17)):
 def cabin_light(k=1.0, sides=(-1, 1)):
     """Daylight pouring through each window."""
     for s in sides:
-        for r in range(0, ROWS, 2): light('AREA', (s * (W - .06), row_y(r) + .3, 2.1), 17 * k, (1, .95, .87) if s > 0 else (.86, .93, 1), .62, (0, row_y(r) + .3, 1.7)).visible_camera = False
-    light('AREA', (0, row_y(2), TOP - .10), 12 * k, (1, .97, .92), 1.6, (0, row_y(2), 1)).visible_camera = False
+        for r in range(0, ROWS, 2): o = light('AREA', (s * (W - .06), row_y(r) + .3, 2.1), 17 * k, (1, .95, .87) if s > 0 else (.86, .93, 1), .62, (0, row_y(r) + .3, 1.7)); o.visible_camera = o.visible_glossy = False
+    o = light('AREA', (0, row_y(2), TOP - .10), 12 * k, (1, .97, .92), 1.6, (0, row_y(2), 1)); o.visible_camera = o.visible_glossy = False
