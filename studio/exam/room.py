@@ -87,7 +87,7 @@ def room(empty_desks=(), seats=((-1, 0), (0, 0), (1, 0), (-1, 1), (0, 1), (1, 1)
     wall = plaster('cwall', (.60, .57, .47)); low = plaster('clow', (.085, .20, .23), .45); tr = mat('trim', (.62, .59, .54), .5); D = BACK - FRONT; my = (BACK + FRONT) / 2
     box('floor', (7.4, D, .04), planks('cfloor', (.30, .20, .115), 6, .28), (0, my, -.02), bevel=0); box('ceil', (7.4, D, .1), mat('cceil', (.74, .73, .70), .95), (0, my, 3.05), bevel=0)
     for i in range(13): box('tg', (7.2, .022, .012), mat('tgrid', (.60, .60, .58), .6), (0, FRONT + .12 + i * .78, 2.995), bevel=0)
-    for i in range(10): box('tg', (.022, D, .012), mat('tgrid', (.60, .60, .58), .6), (-3.5 + i * .78, my, 2.995), bevel=0)
+    for i in range(10): box('tg', (.022, D, .012), mat('tgrid', (.60, .60, .58), .6), (-3.5 + i * .78, my, 2.993), bevel=0)
     for y, s in ((FRONT, 1), (BACK, -1)): box('wy', (7.4, .1, 3.1), wall, (0, y - .05 * s, 1.5), bevel=0); box('wl', (7.2, .02, 1.0), low, (0, y + .01 * s, .5), bevel=0); box('rail', (7.2, .05, .05), tr, (0, y + .02 * s, 1.02), bevel=.01)
     box('wr', (.1, D, 3.1), wall, (WR + .05, my, 1.5), bevel=0); box('wrl', (.02, D, 1.0), low, (WR - .01, my, .5), bevel=0); box('rail', (.05, D, .05), tr, (WR - .02, my, 1.02), bevel=.01)
     # window wall: piers between four tall windows
