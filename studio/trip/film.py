@@ -1,4 +1,5 @@
 """Somebody stole our school trip money. usage: film.py SHOT OUTDIR [--still t,t] [--res 540] [--spp 14] [--threads 4]"""
+import numpy as np
 import sys, os, json, time, random, argparse
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path.join(HERE, '..', 'exam'), os.path.join(HERE, '..')]
 from things import *; from cast import *
@@ -52,7 +53,15 @@ def emote(a, *keys):
         for t, e in keys: a.face(t * FPS, **e)
 
 
-def speak(a, seg, strength=1.0): a.say([(w, x, y) for i, _, w, x, y in WORDS if i == seg], FPS, strength)
+LOUD = json.load(open(f'{HERE}/loud.json'))
+
+
+def speak(a, seg, strength=1.0, jaw=.42):
+    """Mouth shapes from the words, plus a jaw that opens with the real loudness of the voice."""
+    ws = [(w, x, y) for i, _, w, x, y in WORDS if i == seg]; a.say(ws, FPS, strength * 1.05); f0, f1 = int(ws[0][1] * FPS) - 1, int(ws[-1][2] * FPS) + 3
+    for k in [k for k in a.keys if k.name.startswith('AK_') and k.name.endswith('JawOpen')]:
+        o = next(o for o in bpy.data.objects if o.type == 'MESH' and o.data.shape_keys == k.id_data); t = o.shape_key_add(name='TALK', from_mix=False); v = np.empty(len(k.data) * 3, np.float32); k.data.foreach_get('co', v); t.data.foreach_set('co', v); t.relative_key = k.relative_key; t.slider_max = 2
+        for f in range(max(F0 - 2, f0), min(F1 + 2, f1) + 1): e = LOUD[max(0, min(len(LOUD) - 1, f))]; t.value = jaw * e ** 1.2 if f0 < f < f1 else 0; t.keyframe_insert('value', frame=f)
 
 
 def cam(keys, shake=.006, fstop=2.8, focus=None, rot=0, track=None):
@@ -169,18 +178,18 @@ def dbg(a):
 def s01():
     a = put(tyler(), -1.42, -3.86, -128, 'm_idle_neutral_01', step=1, adjust={'Spine': (14, 0, 0), 'Spine1': (30, 0, 0)}); d = drawer(); D = tw([(0., .05), (.12, .05), (.62, .285)])
     for f in range(F0 - 2, F1 + 3): d.location.y = DY - D(f); d.keyframe_insert('location', frame=f)
-    lie = lambda f: page((DX - .01, DY - D(f) + .165, .606), (.12, 1, 0), (0, 0, 1)); up = page((DX + .10, DY - .30, 1.16), (0, .35, .9), (-.25, -.9, .35)); E_ = lambda f: blend(lie(f), up, ease(f / FPS, 1.16, 1.75)); e = envelope(); move(e, E_)
+    lie = lambda f: page((DX - .01, DY - D(f) + .165, .606), (.12, 1, 0), (0, 0, 1)); up = page((DX + .06, DY - .30, .98), (0, .55, .75), (-.25, -.75, .5)); E_ = lambda f: blend(lie(f), up, ease(f / FPS, 1.14, 1.95)); e = envelope(); move(e, E_)
     def H(f):
         t = f / FPS; A1 = (V((DX + .215, DY - D(f) - .075, .800)), V((-.72, .42, -.55)), V((-.35, .45, -.82))); G = E_(f); g3 = G.to_3x3(); B1 = (G @ V((.185, -.015, .040)), g3 @ V((-1, .12, -.30)), g3 @ V((-.28, 0, -1))); k = ease(t, .60, 1.06); lift = V((0, -.02, .10 * math.sin(math.pi * k)))
         return A1[0].lerp(B1[0], k) + lift, A1[1].lerp(B1[1], k).normalized(), A1[2].lerp(B1[2], k).normalized(), 1
     ik(a, 'R', H, (.3, .2, -1)); a.grip('R', PINCH); room(seats=[(c, r_) for c in (-1, 0, 1) for r_ in (0, 1)])
-    cam([(0, (-2.22, -4.02, 1.22), (-1.72, -3.42, .70), 36), (1.0, (-2.12, -3.98, 1.16), (-1.72, -3.45, .67), 41), (1.72, (-2.06, -3.98, 1.20), (-1.70, -3.52, .86), 40)], shake=.007, focus=(-1.72, -3.45, .68), rot=-4)
+    cam([(0, (-2.22, -4.02, 1.22), (-1.72, -3.42, .70), 36), (1.0, (-2.12, -3.98, 1.16), (-1.72, -3.45, .67), 41), (1.72, (-2.06, -3.98, 1.20), (-1.70, -3.54, .84), 36)], shake=.007, focus=(-1.72, -3.45, .68), rot=-4)
 
 
 def s02():
     a = put(tyler(), -1.28, -3.42, -80, 'm_idle_neutral_01', step=1); wob = lambda f: V((.004 * math.sin(f * .55), 0, .005 * math.sin(f * .41))); z = tw([(1.72, .98), (2.2, 1.14)])
     M = lambda f: page(V((-1.72, -3.52, z(f))) + wob(f), (.05, .10, 1), (.10, -1, .16)); e = envelope(); move(e, M); ik(a, 'R', hold(M, 1, y=.015, read=True, out=.205), (.3, .3, -1)); a.grip('R', PINCH); room()
-    cam([(1.72, (-1.84, -4.08, 1.12), (-1.70, -3.52, 1.09), 32), (3.08, (-1.78, -4.02, 1.16), (-1.705, -3.52, 1.145), 36)], shake=.008, focus=(-1.72, -3.52, 1.14), rot=3)
+    cam([(1.72, (-1.84, -4.10, 1.12), (-1.72, -3.52, 1.09), 30), (3.08, (-1.79, -4.04, 1.16), (-1.725, -3.52, 1.145), 32)], shake=.008, focus=(-1.72, -3.52, 1.14), rot=3)
 
 
 def steal(t0, sneak=True):
