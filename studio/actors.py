@@ -236,8 +236,8 @@ class Actor:
         f0 = src.animation_data.action.frame_range[0] + offset; span = int(src.animation_data.action.frame_range[1] - src.animation_data.action.frame_range[0])
         if loop: sc.frame_set(int(f0 - offset)); stride = src.matrix_world @ src.pose.bones['Bip01 Pelvis'].head; sc.frame_set(int(f0 - offset + span)); stride = (src.matrix_world @ src.pose.bones['Bip01 Pelvis'].head) - stride; stride.z = 0
         for i in range(0, length + 1, step):
-            u = int(offset + i * speed); laps = u // span if loop else 0
-            sc.frame_set(int(f0 - offset + (u % span if loop else u))); vl.update()
+            u = offset + i * speed; laps = int(u // span) if loop else 0; at = f0 - offset + (u % span if loop else u)
+            sc.frame_set(math.floor(at), subframe=at - math.floor(at)); vl.update()
             fr = start + i
             loc, rot, _ = src.matrix_world.decompose()
             if laps: loc = loc + stride * laps
@@ -318,10 +318,17 @@ class Actor:
                 bu = (par @ rq[0]).inverted() @ uq; bf = Quaternion(HZ, th - th0); fq = uq @ rq[1] @ bf; bh = (fq @ rq[2]).inverted() @ qh
                 tw, bend = twist(bh); bend = min(bend, 360 - bend); ut, _ = twist(bu)
                 cost = (tw / 70) ** 2 + max(0, abs(tw) - 85) ** 2 / 200 + (bend / 45) ** 2 + max(0, bend - 65) ** 2 / 200 + (ut / 110) ** 2 * .5 + (psi / 70) ** 2 * .6
+                if getattr(self, 'human', False):               # a wrist bends far forward and back, but only a little sideways
+                    hb = r3 @ self._basis(t[1], t[2]); dv = math.degrees(math.asin(max(-1, min(1, f.dot(hb.col[2]))))); fl = math.degrees(math.atan2(-f.dot(hb.col[1]), f.dot(hb.col[0]))); cost += max(0, abs(dv) - 12) ** 2 / 40 + max(0, abs(fl) - 45) ** 2 / 90
                 if last is not None: cost += ((psi - last) / 14) ** 2
                 return cost, bu, bf, bh, tw, bend
             c0 = 0 if last is None else last; best = min(range(-150, 151, 15), key=lambda p: solve(p)[0]) if last is None else min((c0 + k * 4 for k in range(-6, 7)), key=lambda p: solve(p)[0])
             for st in (5, 2, .7, .25): best = min((best + k * st for k in (-2, -1, 0, 1, 2)), key=lambda p: solve(p)[0])
+            if getattr(self, 'human', False):                   # last resort: give way in the hand rather than break the wrist
+                c, s_ = math.cos(math.radians(best)), math.sin(math.radians(best)); E2 = S + u * ca * a + (pole * c + sidev * s_) * sa * a; fa = (T - E2).normalized(); hb = r3 @ self._basis(t[1], t[2])
+                dv = math.degrees(math.asin(max(-1, min(1, fa.dot(hb.col[2]))))); ex = math.copysign(max(0, abs(dv) - 20), dv); hb = Matrix.Rotation(math.radians(-ex), 3, hb.col[1]) @ hb if ex else hb
+                fl = math.degrees(math.atan2(-fa.dot(hb.col[1]), fa.dot(hb.col[0]))); ey = math.copysign(max(0, abs(fl) - 58), fl); hb = Matrix.Rotation(math.radians(-ey), 3, hb.col[2]) @ hb if ey else hb
+                if ex or ey: qh = (hb @ R0.transposed()).to_quaternion() @ rest[2].to_quaternion(); gave = max(getattr(self, '_gave', (0, 0)), (abs(ex) + abs(ey), int(fr))) if w > .8 else getattr(self, '_gave', (0, 0)); self._gave = gave
             last = best; _, bu, bf, bh, tw, bend = solve(best); worst = [max(worst[0], abs(tw)), max(worst[1], bend)] + [fr if w > .8 and bend >= worst[1] else worst[2]]
             fk = S + (par @ rq[0] @ bu) @ X * a; fk = fk + (par @ rq[0] @ bu @ rq[1] @ bf) @ X * b; miss = max(miss, (fk - T).length * self.arm.matrix_world.to_scale().x)
             k = Quaternion(X, math.radians(tw * .55)); bf2 = bf @ k; bh2 = rq[2].inverted() @ k.inverted() @ rq[2] @ bh

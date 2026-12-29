@@ -1,0 +1,76 @@
+{
+ "tempo": 1.06,
+ "total": 35.613,
+ "segments": {
+  "wallet": {
+   "voice": "milo",
+   "src": 0.04,
+   "out": 4.34,
+   "start": 0,
+   "end": 4.057
+  },
+  "face": {
+   "voice": "milo",
+   "src": 4.5,
+   "out": 8.82,
+   "start": 4.17,
+   "end": 8.245
+  },
+  "back": {
+   "voice": "milo",
+   "src": 9.06,
+   "out": 12.36,
+   "start": 8.387,
+   "end": 11.5
+  },
+  "police": {
+   "voice": "milo",
+   "src": 12.42,
+   "out": 15.56,
+   "start": 11.821,
+   "end": 14.783
+  },
+  "oh": {
+   "voice": "claire",
+   "src": 0,
+   "out": 3.14,
+   "start": 15.962,
+   "end": 18.925
+  },
+  "why": {
+   "voice": "milo",
+   "src": 15.62,
+   "out": 16.99,
+   "start": 19.16,
+   "end": 20.453
+  },
+  "notyou": {
+   "voice": "claire",
+   "src": 3.74,
+   "out": 5.52,
+   "start": 20.783,
+   "end": 22.462
+  },
+  "mom": {
+   "voice": "leo",
+   "src": 0.18,
+   "out": 1.6,
+   "start": 22.934,
+   "end": 24.274
+  },
+  "twin": {
+   "voice": "claire",
+   "src": 5.72,
+   "out": 11.18,
+   "start": 25.358,
+   "end": 30.509
+  },
+  "hair": {
+   "voice": "leo",
+   "src": 2.26,
+   "out": 5.54,
+   "start": 30.868,
+   "end": 33.962
+  }
+ }
+}
