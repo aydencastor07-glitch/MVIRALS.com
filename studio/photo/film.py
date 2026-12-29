@@ -68,7 +68,7 @@ def ik(a, side, fn, elbow=(0, 0, -1)): a.reach(side, fn, range(F0 - 4, F1 + 5, a
 emote = perform.emote; look = perform.look
 
 
-def speak(a, seg, strength=1.0, jaw=.24): P = perform.perf(a); P['words'] += [(w, x, y) for i, _, w, x, y in WORDS if i == seg]; P['jaw'] = jaw; CASTED.append(a) if a not in CASTED else None
+def speak(a, seg, strength=1.0, jaw=.36): P = perform.perf(a); P['words'] += [(w, x, y) for i, _, w, x, y in WORDS if i == seg]; P['jaw'] = jaw; CASTED.append(a) if a not in CASTED else None
 
 
 def eyes(a, dz=0.0): return lambda f: (a.arm.matrix_world @ a.arm.pose.bones['Bip01 REye'].matrix.translation + a.arm.matrix_world @ a.arm.pose.bones['Bip01 LEye'].matrix.translation) / 2 + V((0, 0, dz))
@@ -127,7 +127,7 @@ def move(o, fn):
 
 # ---------------------------------------------------------------- helpers for this story
 PH, PW = W_.PHH, W_.PHW
-CONF = dict(BrowDown=.9, BrowOuterUpLeft=1.0, EyeSquint=.5, MouthPress=.5, MouthFrown=.4); SUSP = dict(BrowDown=1.3, EyeSquint=.9, MouthPress=.4); NERV = dict(BrowInnerUp=1.4, EyeWide=.7, MouthStretch=.3); TEARS = dict(BrowInnerUp=1.45, MouthFrown=.8, CheekSquint=.7, EyeSquint=.35, MouthShrugLower=.5); JOYT = dict(MouthSmile=3.2, MouthUpperUp=.35, CheekSquint=1.4, JawOpen=.1, EyeSquint=.3, BrowInnerUp=.6, BrowOuterUp=.35)
+CONF = dict(BrowDown=.9, BrowOuterUpLeft=1.0, EyeSquint=.5, MouthPress=.5, MouthFrown=.4); SUSP = dict(BrowDown=1.3, EyeSquint=.9, MouthPress=.4); NERV = dict(BrowInnerUp=1.4, EyeWide=.7, MouthStretch=.3); TEARS = dict(BrowInnerUp=1.45, MouthFrown=.42, CheekSquint=.7, EyeSquint=.35, MouthShrugLower=.25); JOYT = dict(MouthSmile=3.2, MouthUpperUp=.35, CheekSquint=1.4, JawOpen=.1, EyeSquint=.3, BrowInnerUp=.6, BrowOuterUp=.35)
 HAPPY = dict(MouthSmile=3.7, MouthUpperUp=.35, CheekSquint=1.6, JawOpen=.14, EyeSquint=.3, BrowOuterUp=.6, BrowInnerUp=.75)
 POINT = {0: (45, 25, 25), 1: (4, 6, 4), 2: (62, 72, 50), 3: (66, 74, 50), 4: (68, 74, 50)}; RELAX = {0: (12, 10, 10), 1: (14, 18, 12), 2: (18, 22, 14), 3: (22, 24, 16), 4: (24, 26, 18)}; MUG = {0: (48, 18, 22), 1: (34, 46, 30), 2: (36, 48, 32), 3: (38, 50, 32), 4: (40, 50, 34)}; GRASP = {0: (50, 10, 18), 1: (30, 34, 20), 2: (32, 36, 22), 3: (34, 38, 22), 4: (36, 40, 24)}
 
@@ -149,7 +149,7 @@ def side(M, sx, hw, y=0.0, out=.070, w=None):
     return g
 
 
-def photo(): return W_.card('photo', PW, PH, W_.art_front(), W_.art_back(), bend=.0012)
+def photo(back=True): return W_.card('photo', PW, PH, W_.art_front(), W_.art_back() if back else None, bend=.0012)
 def milo(x, y, yaw, clip='m_idle_neutral_01', **k): return put(hero(), x, y, yaw, clip, **k)
 def claire_(x, y, yaw, clip='f_idle_neutral_01', **k): return put(claire(), x, y, yaw, clip, **k)
 def leo_(x, y, yaw, clip='m_idle_neutral_02', **k): return put(leo(), x, y, yaw, clip, **k)
@@ -159,12 +159,19 @@ READ = lambda f: page((-.05 + .002 * math.sin(f * .21), -.36, 1.385 + .003 * mat
 
 def tears(a, k=1.0):
     """Wet streaks under both eyes, stuck to the head."""
-    m = bpy.data.materials.get('tear') or mat('tear', (.95, .97, 1), .03, coat=1); b = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'); b.inputs['Transmission Weight'].default_value = 1; b.inputs['IOR'].default_value = 1.33
+    m = bpy.data.materials.get('tear') or mat('tear', (.95, .97, 1), .03, coat=1); nt = m.node_tree; out = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL'); tr, gl, mx = (nt.nodes.new(f'ShaderNode{k_}') for k_ in ('BsdfTransparent', 'BsdfGlossy', 'AddShader'))
+    gl.inputs['Roughness'].default_value = .12; gl.inputs['Color'].default_value = (.30, .31, .33, 1); nt.links.new(tr.outputs[0], mx.inputs[0]); nt.links.new(gl.outputs[0], mx.inputs[1]); nt.links.new(mx.outputs[0], out.inputs['Surface'])        # a wet film that only adds light
     sc.frame_set(F0); h = head(a); fr = a.root.matrix_world.to_3x3(); dg = bpy.context.evaluated_depsgraph_get(); fwd = (a.arm.matrix_world @ a.arm.pose.bones['Bip01 Head'].matrix).to_3x3()
     for s in (-1, 1):
-        for i, dz in enumerate((-.022, -.034, -.047, -.058)):
-            o = h + fr @ V((s * (.033 + .004 * i), -.25, dz)); hit, p, n, _, ob, _ = sc.ray_cast(dg, o, fr @ V((0, 1, 0)), distance=.4)
-            if hit: q = ball('tr', .0021 * k * (1.5 if i == 3 else 1), m, None, p, (1, .45, 2.6 if i < 3 else 1.7)); q.rotation_euler = (0, 0, a.root.rotation_euler.z); a.attach(q)
+        P = []
+        for i in range(13):
+            u = i / 12; hit, p, n, _, ob, _ = sc.ray_cast(dg, h + fr @ V((s * (.031 + .007 * u + .0012 * math.sin(u * 7)), -.25, -.021 - .036 * u)), fr @ V((0, 1, 0)), distance=.4)
+            if hit: P.append(p + n * .0001)
+        if len(P) < 5: continue
+        cu = bpy.data.curves.new('tr', 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = .00085 * k; cu.bevel_resolution = 4; cu.use_fill_caps = True; sp = cu.splines.new('NURBS'); sp.points.add(len(P) - 1); sp.use_endpoint_u = True; sp.order_u = 4
+        for i, q in enumerate(P): sp.points[i].co = (*q, 1); sp.points[i].radius = .45 + .55 * i / len(P)
+        o = link(bpy.data.objects.new('tr', cu)); cu.materials.append(m); drop = ball('tr', .0016 * k, m, None, P[-1], (1, .6, 1.5))
+        for q in (o, drop): q.visible_shadow = q.visible_diffuse = q.visible_glossy = False; a.attach(q)
 
 
 # ---------------------------------------------------------------- the street
@@ -196,7 +203,7 @@ def s02():
 
 def s03():
     m = milo(*SP, step=1, adjust={'Neck': (6, 0, 0), 'Head': tw([(3.25, (13., 0., 0.)), (3.55, (5., 0., 0.)), (4.1, (8., 0., 0.))])}); emote(m, (3.25, dict(CONF, EyeLookDown=.8)), (3.45, dict(SHOCK, EyeLookDown=.6, JawOpen=.2)), (4.17, dict(SHOCK, EyeLookDown=.7, JawOpen=.35))); speak(m, 'wallet'); m.blink(3.32 * FPS)
-    p = photo(); M = lambda f: FR0 @ page((-.05, -.34, 1.40), (0, -.5, .85), (0, .85, .5)); move(p, M); ik(m, 'R', pinch(M, lean=12), FR0.to_3x3() @ V((-.5, .2, -1))); m.grip('R', PINCH); street()
+    p = photo(back=False); M = lambda f: FR0 @ page((-.06, -.33, 1.345), (0, -.5, .85), (0, .85, .5)); move(p, M); ik(m, 'R', pinch(M, lean=12), FR0.to_3x3() @ V((-.5, .2, -1))); m.grip('R', PINCH); street()
     look(m, mid(M))
     cam([(3.25, FR0 @ V((.22, -1.12, 1.50)), FR0 @ V((-.01, -.08, 1.565)), 38), (4.17, FR0 @ V((.13, -.80, 1.55)), FR0 @ V((-.01, -.08, 1.60)), 41)], shake=.007, rot=-2)
 
@@ -318,17 +325,17 @@ def s15():
     cam([(18.02, (-.30, .12, 1.46), (-.06, 1.02, 1.455), 34), (19.05, (-.24, .28, 1.47), (-.06, 1.02, 1.465), 37)], shake=.006, rot=1)
 
 
-def show(f, FR, a=19.08, b=19.55): lo, hi = page((-.12, -.24, 1.12), (.0, -.3, 1), (0, -1, -.2)), page((-.165, -.40, 1.400), (.04, 0, 1), (.10, -1, .06)); return FR @ blend(lo, hi, ease(f / FPS, a, b))
+def show(f, FR, a=19.08, b=19.55): lo, hi = page((-.165, -.235, 1.40), (.0, 0, 1), (.05, -1, .06)), page((-.165, -.265, 1.505), (.05, 0, 1), (.10, -1, .03)); return FR @ blend(lo, hi, ease(f / FPS, a, b))
 
 
 def s16():
-    FR = frame_at(*MP, 170); m = milo(*MP, 170, step=1, adjust={'Spine1': tw([(19.05, (-6., 0., 0.)), (19.5, (0., 0., 0.))]), 'Head': tw([(19.05, (-4., 0., 0.)), (19.4, (2., 3., 0.)), (20.2, (5., 2., -3.)), (20.6, (3., 2., -3.))])}); emote(m, (19.05, dict(SUSP, EyeWide=.5, EyeSquint=.2)), (19.5, SUSP), (20.6, SUSP)); speak(m, 'why', 1.1); m.blink(19.12 * FPS, 20.52 * FPS); p = photo(); M = lambda f: show(f, FR); move(p, M); ik(m, 'R', pinch(M, lean=-8), FR.to_3x3() @ V((-1, .1, -.9))); m.grip('R', PINCH); home(83)
+    FR = frame_at(*MP, 170); m = milo(*MP, 170, step=1, adjust={'Spine1': tw([(19.05, (-6., 0., 0.)), (19.5, (0., 0., 0.))]), 'Head': tw([(19.05, (-4., 0., 0.)), (19.4, (2., 3., 0.)), (20.2, (5., 2., -3.)), (20.6, (3., 2., -3.))])}); emote(m, (19.05, dict(BrowInnerUp=1.1, EyeWide=.5)), (19.6, dict(BrowDown=.45, BrowInnerUp=1.1, EyeWide=.4)), (20.6, dict(BrowInnerUp=1.3, EyeWide=.35, MouthFrown=.25))); speak(m, 'why', 1.1); m.blink(19.82 * FPS); p = photo(); M = lambda f: show(f, FR); move(p, M); ik(m, 'R', pinch(M, lean=-8), FR.to_3x3() @ V((-1, .1, -.9))); m.grip('R', PINCH); home(83)
     CL_ = V((CD[0], CD[1], 1.55)); look(m, (0, CL_ + V((0, 0, -.12))), (19.30, CL_), (20.06, mid(M)), (20.34, CL_))
     cam([(19.05, (-.02, .42, 1.50), (-.23, -.95, 1.47), 36), (20.6, (-.08, .20, 1.51), (-.21, -.95, 1.485), 38)], shake=.007, rot=-2)
 
 
 def s17():
-    FR = frame_at(*CD, 0); FRX = frame_at(*MP, 170); c = claire_(*CD, 0, step=1, adjust={'Head': tw([(20.6, (3., 2., 0.)), (20.85, (0., 11., 0.)), (21.12, (0., -10., 0.)), (21.42, (0., 9., 0.)), (21.75, (2., -3., 3.)), (22.6, (4., 3., 4.))])}); emote(c, (20.6, TEARS), (22.0, dict(TEARS, MouthSmile=.5)), (22.65, dict(TEARS, MouthSmile=.9, MouthFrown=0))); speak(c, 'notyou', 1.0, .28); c.blink(20.72 * FPS, 21.95 * FPS); tears(c); hand_chest(c, FR, 17, 18); m = milo(*MP, 170, step=2); p = photo(); M = lambda f: show(f, FRX); move(p, M); ik(m, 'R', pinch(M, lean=-8), FRX.to_3x3() @ V((-1, .1, -.9))); m.grip('R', PINCH); home(83)
+    FR = frame_at(*CD, 0); FRX = frame_at(*MP, 170); c = claire_(*CD, 0, step=1, adjust={'Head': tw([(20.6, (3., 2., 0.)), (20.85, (0., 11., 0.)), (21.12, (0., -10., 0.)), (21.42, (0., 9., 0.)), (21.75, (2., -3., 3.)), (22.6, (4., 3., 4.))])}); emote(c, (20.6, TEARS), (22.0, dict(TEARS, MouthSmile=.5)), (22.65, dict(TEARS, MouthSmile=.9, MouthFrown=0))); speak(c, 'notyou', 1.0, .40); c.blink(20.72 * FPS, 21.95 * FPS); tears(c); hand_chest(c, FR, 17, 18); m = milo(*MP, 170, step=2); p = photo(); M = lambda f: show(f, FRX); move(p, M); ik(m, 'R', pinch(M, lean=-8), FRX.to_3x3() @ V((-1, .1, -.9))); m.grip('R', PINCH); home(83)
     look(c, (0, mid(M)), (21.05, eyes(m)), (21.72, mid(M)), (22.12, eyes(m)))
     cam([(20.6, (.20, -.05, 1.50), (-.05, 1.02, 1.455), 37), (22.65, (.10, .22, 1.49), (-.06, 1.02, 1.462), 41)], shake=.005, rot=0)
 

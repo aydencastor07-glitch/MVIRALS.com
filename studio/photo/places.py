@@ -285,7 +285,7 @@ def porch(tr, br):
 def frame(x, y, z, w, h_, yaw, path=None, col=(.4, .3, .2)):
     """Photo in a wooden frame with a mount. yaw 0 looks to -Y."""
     e = empty('frm', (x, y, z)); e.rotation_euler = (0, 0, R(yaw)); fm = mat('framew', (.16, .080, .038), .35, coat=.3)
-    for s in (-1, 1): box('fv', (.025, .028, h_), fm, (s * (w / 2 - .012), 0, 0), e, .005); box('fh', (w, .028, .025), fm, (0, 0, s * (h_ / 2 - .012)), e, .005)
+    for s in (-1, 1): box('fv', (.025, .028, h_ - .048), fm, (s * (w / 2 - .012), 0, 0), e, .005); box('fh', (w, .028, .025), fm, (0, 0, s * (h_ / 2 - .012)), e, .005)
     box('mnt', (w - .03, .010, h_ - .03), mat('mount', (.80, .77, .70), .9), (0, .006, 0), e, 0)
     if path:
         p = uvgrid('ph', [(-w / 2 + .055, -.001, -h_ / 2 + .055), (w / 2 - .055, -.001, -h_ / 2 + .055), (-w / 2 + .055, -.001, h_ / 2 - .055), (w / 2 - .055, -.001, h_ / 2 - .055)], [(0, 0), (1, 0), (0, 1), (1, 1)], 2, pic_mat('ph_' + os.path.basename(path), path, .5), e)

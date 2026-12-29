@@ -17,7 +17,7 @@ ROOM = dict(MouthSmile=9, MouthDimple=2.0, CheekSquint=4, JawOpen=.95)
 def cap(v, n=''): m = ROOM.get(n.replace('Left', '').replace('Right', ''), 1.15); return m * math.tanh(v / m)                              # expressions never leave the range the face was sculpted for
 
 
-def perf(a): return a.__dict__.setdefault('P', dict(emo=[], words=[], blinks=[], look=[], auto=True, jaw=.24, k=1.0))
+def perf(a): return a.__dict__.setdefault('P', dict(emo=[], words=[], blinks=[], look=[], auto=True, jaw=.36, k=1.0))
 def emote(a, *keys): perf(a)['emo'] += list(keys)
 def blink(a, *times): perf(a)['blinks'] += list(times)
 def look(a, *keys): perf(a)['look'] += [k if isinstance(k, tuple) and len(k) == 2 and not hasattr(k, 'x') else (-1e9, k) for k in keys]
@@ -89,8 +89,10 @@ def finish(a, f0, f1, fps, loud, seed=0):
         for n in e:
             s = n.replace('Left', '').replace('Right', '')
             if s in TALK: e[n] *= 1 - TALK[s] * talk
-        jaw = P['jaw'] * sum(OPEN[x] * v for x, v in vis.items()) / max(.35, tot) * (.35 + .65 * ld) * talk * (1 - lips)
-        e['JawOpen'] = e.get('JawOpen', 0) + jaw; bv = _blinkv(bl, t, fps); pv = pitchv.get(f, 0); bv = max(bv, P.get('shut', lambda t: 0)(t)); lid = max(0, -pv - 3) * .017
+        jaw = P['jaw'] * sum(OPEN[x] * v for x, v in vis.items()) / max(.35, tot) * (.5 + .5 * ld) * talk * (1 - lips)
+        e['JawOpen'] = e.get('JawOpen', 0) + jaw
+        for n, g in (('MouthLowerDownLeft', 1.5), ('MouthLowerDownRight', 1.5), ('MouthUpperUpLeft', .8), ('MouthUpperUpRight', .8)): e[n] = e.get(n, 0) + g * jaw
+        bv = _blinkv(bl, t, fps); pv = pitchv.get(f, 0); bv = max(bv, P.get('shut', lambda t: 0)(t)); lid = max(0, -pv - 3) * .017
         for n in list(e):
             if n.startswith('Brow'): e[n] *= 1 + .16 * noise.noise((t * 1.7, len(n), f0))
             if n.startswith(('EyeWide', 'EyeSquint')): e[n] *= 1 - bv
