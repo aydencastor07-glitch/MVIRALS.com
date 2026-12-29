@@ -232,8 +232,8 @@ def s06():
 
 def s07():
     m = milo(*SP, step=1, adjust={'Neck': (12, 0, 0), 'Head': (16, 0, 0)}); p = photo(); turn = tw([(8.85, 0.), (9.32, 180.), (12, 180.)]); lift = tw([(8.8, 0.), (9.08, .02), (9.35, 0.)]); M = lambda f: FR0 @ (Matrix.Translation((0, 0, lift(f))) @ READ(f)) @ Matrix.Rotation(R(turn(f)), 4, 'Y'); move(p, M); BK = lambda f: M(f) @ Matrix.Rotation(R(180), 4, 'Y')
-    r3 = FR0.to_3x3(); g = tw([(8.98, 0.), (9.3, 1.)]); h = tw([(8.95, 1.), (9.28, 0.)]); FX = lambda f: FR0 @ READ(f)
-    ik(m, 'R', pinch(FX, lean=12, away=lambda f: r3 @ V((-.10, .02, -.20)) * g(f)), r3 @ V((-.5, .2, -1))); m.grip('R', PINCH); ik(m, 'L', pinch(FX, lean=-12, away=lambda f: r3 @ V((.12, .02, -.20)) * h(f)), r3 @ V((.5, .2, -1))); m.grip('L', PINCH); street(); B = FX(230)
+    r3 = FR0.to_3x3(); g = tw([(8.94, (0., 0., 0.)), (9.05, (-.022, .0, -.022)), (9.14, (-.03, .01, -.03)), (9.4, (-.12, .02, -.2))]); h = tw([(8.72, (.12, .02, -.2)), (8.99, (.03, .01, -.03)), (9.09, (.022, .0, -.022)), (9.22, (0., 0., 0.))]); FX = lambda f: FR0 @ READ(f)
+    ik(m, 'R', pinch(FX, lean=12, away=lambda f: r3 @ V(g(f))), r3 @ V((-.5, .2, -1))); m.grip('R', PINCH); ik(m, 'L', pinch(FX, lean=-12, away=lambda f: r3 @ V(h(f))), r3 @ V((.5, .2, -1))); m.grip('L', PINCH); street(); B = FX(230)
     look(m, mid(M))
     cam([(8.35, B @ V((.02, -.01, .33)), B @ V((0, -.008, 0)), 42), (9.4, B @ V((.01, -.01, .29)), B @ V((0, -.004, 0)), 42), (10.34, B @ V((.004, 0, .25)), B @ V((0, 0, 0)), 42), (10.46, B @ V((.002, .004, .165)), B @ V((0, .003, 0)), 42), (11.15, B @ V((.002, .004, .145)), B @ V((0, .003, 0)), 42)], shake=.003, rot=2)
 
