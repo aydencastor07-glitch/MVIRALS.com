@@ -3,7 +3,7 @@ usage: smooth.py FRAMES_DIR OUT_DIR [s12,s16 = only these shots]   (needs opencv
 import sys, os, re, shutil
 import cv2, numpy as np
 src, out = sys.argv[1:3]; os.makedirs(out, exist_ok=True); only = sys.argv[3].split(',') if len(sys.argv) > 3 else None; cv2.setNumThreads(1); LIMIT = 62
-film = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'film.py')).read()
+film = open(os.environ.get('FILM') or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'film.py')).read()
 shots = [(n, round(float(a) * 24), round(float(b) * 24)) for n, a, b in re.findall(r"(s\d\d)=\(([\d.]+), ([\d.]+)\)", film) if not only or n in only]
 P = lambda d, f: f'{d}/{f:05d}.jpg'
 
