@@ -7,6 +7,7 @@
   Eric Chadwick (Darmstadt Graphics Group GmbH), CC BY 4.0
 Check each model's LICENSE.md for the exact author line before publishing.
 - Episode 3 (the photo in the wallet) shows "Car Concept" (street) and "Sheen Wood Leather Sofa" (house).
+  Both by Eric Chadwick (Darmstadt Graphics Group GmbH), CC BY 4.0; original sofa by Fran Calvente (CC0)
   Voices: Liam = Milo, E.R. Lovelorne = Claire, Arthur (Chill Gen Z) = Leo
 
 ## Fonts (SIL Open Font License 1.1)
