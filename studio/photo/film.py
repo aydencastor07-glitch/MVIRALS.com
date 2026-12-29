@@ -390,10 +390,10 @@ def s23():
     for a, s, y in ((m, 1, TM[1]), (l, -1, TL[1])):
         for f in range(F0 - 6, F1 + 8): a.root.location = (TM[0] + s * hx * mv(f) * -1, y + s * .185 * mv(f), 0); a.root.keyframe_insert('location', frame=f)
     k = lambda f, d=0: ease(f / FPS, 30.62 + d, 31.18 + d) * .999 + 1e-4
-    # over with the right arm, under with the left, hands flat on the other's back
+    # over with the left arm, under with the right (each on the side where the other leaves room), hands flat on the other's back
     for a, o, s in ((m, l, 1), (l, m, -1)):
         q = Matrix.Rotation(R(180 if s > 0 else 0), 3, 'Z'); bk = lambda f, o=o, s=s: V((o.root.matrix_world.translation.x, 0, 0)) + V((0, (TL[1] if s > 0 else TM[1]) - s * .185 * mv(f), 0))
-        ik(a, 'R', lambda f, bk=bk, q=q: (bk(f) + q @ V((-.12, -.155, 1.36)), q @ V((.82, .10, -.28)), q @ V((-.10, 1, .05)), k(f)), q @ V((-1, .1, .1))); ik(a, 'L', lambda f, bk=bk, q=q: (bk(f) + q @ V((.15, -.14, 1.16)), q @ V((-.70, .04, .68)), q @ V((.05, 1, .05)), k(f, .06)), q @ V((1, .1, -.5)))
+        ik(a, 'L', lambda f, bk=bk, q=q: (bk(f) + q @ V((.12, -.155, 1.36)), q @ V((-.82, .10, -.28)), q @ V((.10, 1, .05)), k(f)), q @ V((1, .1, .1))); ik(a, 'R', lambda f, bk=bk, q=q: (bk(f) + q @ V((-.115, -.105, 1.20)), q @ V((.90, -.12, .30)), q @ V((.10, 1, .05)), k(f, .06)), q @ V((-1, -.25, -.12)))
         for sd in 'LR': a.grip(sd, {0: (18, 8, 8), 1: (10, 14, 8), 2: (10, 14, 8), 3: (12, 14, 8), 4: (12, 16, 10)})
     home(0, outside=False); fl = light('AREA', (-1.7, 3.4, 2.2), 16, (1, .92, .80), .9, (.1, 3.4, 1.4)); fl.visible_glossy = False
     emote(m, (30.7, JOYT), (31.3, JOYT), (32.1, JOYT)); emote(l, (30.7, JOYT), (31.3, JOYT)); speak(l, 'hair', 1.0)
