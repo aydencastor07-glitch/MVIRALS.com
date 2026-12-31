@@ -6,6 +6,7 @@ ap = argparse.ArgumentParser(); ap.add_argument('frames'); ap.add_argument('mix'
 W, H = A.size, A.size * 16 // 9; F = ImageFont.truetype(f'{HERE}/../build/caption.ttf', round(W * .088)); step = 24 // A.fps
 COL = dict(milo=(255, 255, 255), cook=(120, 235, 200), head=(255, 110, 90)); HOT = {'YOU.', 'FOOD', 'FIGHT!', 'WHO', 'DID', 'THIS?!', 'danger.', 'sick,', 'land.', 'YOU'}
 GRADE = {(490, 508): .74, (590, 614): .74, (658, 679): .84, (762, 788): .88, (788, 828): .82, (828, 863): .80}      # backlit shots: lift Milo's face to match the first shots
+SPOT = {(524, 562): .21, (728, 762): .41}      # caption height where the usual place hides the note / the signature
 words = json.load(open(f'{HERE}/words.json')); cues = []
 for seg, who, w, a, b in words:
     c = cues[-1] if cues else None
@@ -20,7 +21,8 @@ def caption(im, t):
     s = ' '.join(c['w']).upper(); k = min(1, (t - c['a'] + .07) / .10); hot = any(w in HOT for w in c['w']); size = round(F.size * (.82 + .18 * k) * (1.28 if hot else 1))
     f = F.font_variant(size=size)
     while f.getlength(s) > W * .88: size -= 4; f = F.font_variant(size=size)
-    col = (180, 140, 255) if hot and c['who'] == 'milo' else COL[c['who']]; d = ImageDraw.Draw(im); p = (W / 2, H * .725)
+    col = (180, 140, 255) if hot and c['who'] == 'milo' else COL[c['who']]; d = ImageDraw.Draw(im); m = (c['a'] + c['b']) * 12; r, y = next(((b, y) for (a, b), y in SPOT.items() if a <= m < b), (1e9, .725)); p = (W / 2, H * y)
+    if t * 24 >= r: return                                                    # a moved caption never spills into the next shot
     d.text((p[0], p[1] + size * .06), s, font=f, anchor='mm', fill=(0, 0, 0), stroke_width=round(size * .13), stroke_fill=(0, 0, 0)); d.text(p, s, font=f, anchor='mm', fill=col, stroke_width=round(size * .09), stroke_fill=(12, 10, 16))
 
 
