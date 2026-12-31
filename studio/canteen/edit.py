@@ -5,6 +5,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ap = argparse.ArgumentParser(); ap.add_argument('frames'); ap.add_argument('mix'); ap.add_argument('out'); ap.add_argument('--fps', type=int, default=24); ap.add_argument('--size', type=int, default=1080); ap.add_argument('--span', default='0,863', help='first,last+1 frame for an excerpt'); A = ap.parse_args(); SA, SB = map(int, A.span.split(','))
 W, H = A.size, A.size * 16 // 9; F = ImageFont.truetype(f'{HERE}/../build/caption.ttf', round(W * .088)); step = 24 // A.fps
 COL = dict(milo=(255, 255, 255), cook=(120, 235, 200), head=(255, 110, 90)); HOT = {'YOU.', 'FOOD', 'FIGHT!', 'WHO', 'DID', 'THIS?!', 'danger.', 'sick,', 'land.', 'YOU'}
+GRADE = {(490, 508): .74, (590, 614): .74, (658, 679): .84, (762, 788): .88, (788, 828): .82, (828, 863): .80}      # backlit shots: lift Milo's face to match the first shots
 words = json.load(open(f'{HERE}/words.json')); cues = []
 for seg, who, w, a, b in words:
     c = cues[-1] if cues else None
@@ -29,5 +30,7 @@ for f in range(SA, SB, step):
     p = f'{A.frames}/{f:05d}.jpg'
     if os.path.exists(p): last = Image.open(p).convert('RGB').resize((W, H), Image.LANCZOS)
     else: miss.append(f)
-    im = (last or Image.new('RGB', (W, H))).copy(); caption(im, f / 24); ff.stdin.write(im.tobytes())
+    im = (last or Image.new('RGB', (W, H))).copy(); g = next((g for (a, b), g in GRADE.items() if a <= f < b), 1)
+    if g != 1: im = im.point([round(255 * (i / 255) ** g) for i in range(256)] * 3)
+    caption(im, f / 24); ff.stdin.write(im.tobytes())
 ff.stdin.close(); ff.wait(); print('missing', len(miss), miss[:10], 'cues', len(cues))
