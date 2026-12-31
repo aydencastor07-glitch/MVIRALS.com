@@ -164,6 +164,32 @@ def anchor(a, x, y):
     sc.frame_set(F0); bpy.context.view_layer.update(); p = a.arm.matrix_world @ a.arm.pose.bones['Bip01 Pelvis'].head; a.root.location.x += x - p.x; a.root.location.y += y - p.y
 
 
+def drape(a, yaw):
+    """Bake the apron frame by frame so that a walking leg pushes the cloth instead of going through it."""
+    from mathutils.bvhtree import BVHTree
+    o = a.apron; nx, nz = 25, 41; fr = Matrix.Rotation(R(yaw), 3, 'Z'); inv = fr.transposed(); extra = [m for m in o.modifiers if m.type != 'ARMATURE']; [setattr(m, 'show_viewport', False) for m in extra]; Q = {}; gn = {g.index: g.name for g in a.mesh.vertex_groups}
+    arm = {v.index for v in a.mesh.data.vertices if v.groups and any(k in gn[max(v.groups, key=lambda g: g.weight).group] for k in ('Hand', 'Finger', 'Forearm', 'UpperArm'))}
+    for f in range(F0 - 2, F1 + 4):
+        sc.frame_set(f); dg = bpy.context.evaluated_depsgraph_get(); e = o.evaluated_get(dg); P = np.array([inv @ (e.matrix_world @ v.co) for v in e.data.vertices]); b = a.mesh.evaluated_get(dg); me = b.to_mesh(); W = [inv @ (b.matrix_world @ v.co) for v in me.vertices]
+        t = BVHTree.FromPolygons(W, [tuple(p.vertices) for p in me.polygons if not arm.intersection(p.vertices)]); b.to_mesh_clear(); Y = P[:, 1].copy(); y0 = Y.mean(); H = np.full(len(Y), 9.)
+        for i, p in enumerate(P):
+            if p[2] < 1.02: h = t.ray_cast(V((p[0], y0 - 1.0, p[2])), V((0, 1, 0)), 1.35)[0]; H[i] = h.y - .016 if h else 9.
+        H = H.reshape(nz, nx); G = H.copy()
+        for dj in (-2, -1, 0, 1, 2):
+            for di in (-1, 0, 1): G = np.minimum(G, np.pad(H, 2, mode='edge')[2 + dj:2 + dj + nz, 2 + di:2 + di + nx])
+        D = np.maximum(0, Y.reshape(nz, nx) - G)
+        for _ in range(3): q = np.pad(D, 1, mode='edge'); D = np.maximum(D, (q[:-2, 1:-1] + q[2:, 1:-1] + q[1:-1, :-2] + q[1:-1, 2:]) / 4)
+        P[:, 1] -= D.ravel(); Q[f] = P @ np.array(inv)
+    F = sorted(Q); S_ = {f: sum(Q[min(F[-1], max(F[0], f + k))] * w for k, w in ((-1, .2), (0, .6), (1, .2))) for f in F}
+    o.modifiers.remove(next(m for m in o.modifiers if m.type == 'ARMATURE')); o.parent = None; o.matrix_world = Matrix(); o.shape_key_add(name='b')
+    for f in F:
+        k = o.shape_key_add(name=f'f{f}', from_mix=False); k.data.foreach_set('co', S_[f].astype(np.float32).ravel())
+        for g, v in ((f - 1, 0), (f, 1), (f + 1, 0)): k.value = v; k.keyframe_insert('value', frame=g)
+    ac = o.data.shape_keys.animation_data.action
+    for c in (list(ac.fcurves) if hasattr(ac, 'fcurves') else [c for l in ac.layers for st in l.strips for bag in st.channelbags for c in bag.fcurves]): [setattr(p, 'interpolation', 'LINEAR') for p in c.keyframe_points]
+    [setattr(m, 'show_viewport', True) for m in extra]
+
+
 def rise(a, fn):
     b = a.root.location.copy()
     for f in range(F0 - 4, F1 + 6): a.root.location = b + V(fn(f)); a.root.keyframe_insert('location', frame=f)
@@ -217,6 +243,7 @@ def food(k):
         elif k == 'roll': lump('rl', .042, mat('bread', (.42, .20, .055), .5, bump=.4, bump_scale=60, sss=.05), None, (0, 0, 0), (1.25, 1, .75), 3, .06); 
         elif k == 'cup': glass(None, (0, 0, -.05), k=0)
         elif k == 'plate': plate('mash', None)
+        elif k == 'mine': plate('spag', None, 3)
         for o in set(bpy.data.objects) - old: bpy.context.scene.collection.objects.unlink(o); c.objects.link(o)
         _F[k] = c
     e = empty('fd'); e.instance_type = 'COLLECTION'; e.instance_collection = _F[k]; return e
@@ -246,11 +273,12 @@ def toss(kind, a, b, t0, dur, **k):
     a, b = V(a), V(b); v = (b - a) / dur + V((0, 0, 4.9 * dur)); return fly(food(kind), a, v, t0, **k)
 
 
-def storm(n, seed, box_, t0=None, t1=None, dur=(.7, 1.15), avoid=None):
+def storm(n, seed, box_, t0=None, t1=None, dur=(.7, 1.15), avoid=None, lane=None):
     """Food criss-crossing the room. box_ = (xa, xb, ya, yb)."""
     rnd = random.Random(seed); t0 = T0 - .9 if t0 is None else t0; t1 = T1 if t1 is None else t1; xa, xb, ya, yb = box_; i = c = 0
     while i < n and c < n * 20:
         c += 1; p = V((rnd.uniform(xa, xb), rnd.uniform(ya, yb), rnd.uniform(1.0, 1.5))); an = rnd.uniform(0, 6.28); L_ = rnd.uniform(1.4, 3.4); q = V((p.x + math.cos(an) * L_, p.y + math.sin(an) * L_, rnd.uniform(.5, 1.6))); d = rnd.uniform(*dur)
+        if lane and any(math.dist(p.lerp(q, u).xy, l) < .36 for l in lane for u in [k / 14 for k in range(15)]): continue
         if avoid and any((p.lerp(q, u) - V(avoid[0])).length < avoid[1] for u in (0, .2, .4, .6, .8, 1)): continue
         toss(KINDS[(i + seed) % len(KINDS)], p, q, rnd.uniform(t0, t1), d, spin=tuple(rnd.uniform(-11, 11) for _ in range(3))); i += 1
 
@@ -295,15 +323,15 @@ def aisles(seed=3): rnd = random.Random(seed); return [(x + s + rnd.uniform(-.15
 
 def crowd(spots, near, kids='abcdefgh', clips=SITS, mood=None, skip=None, gaze=None, step=4, special=None):
     """Closest spots get their own acting; everybody else is an instance of one of them."""
-    spots = [s for s in spots if not (skip and skip(*s[:2]))]; spots.sort(key=lambda s: (V((s[0], s[1], 0)) - V((near[0], near[1], 0))).length); src = []; out = {}
+    spots = [s for s in spots if not (skip and skip(*s[:2]))]; spots.sort(key=lambda s: (V((s[0], s[1], 0)) - V((near[0], near[1], 0))).length); src = []; out = {}; placed = []; rnd = random.Random(7)
     for i, (x, y, yaw) in enumerate(spots):
         T = frame_at(x, y, yaw)
         if i < len(kids):
             k = kids[i]; old = set(bpy.data.objects); adj = {}
             if gaze: d = V(gaze) - V((x, y, 0)); w = (math.degrees(math.atan2(d.x, -d.y)) - yaw + 180) % 360 - 180; w = max(-70, min(70, w)); adj = {'Spine2': (0, w * .2, 0), 'Neck': (0, w * .35, 0), 'Head': (0, w * .35, 0)}
             c = clips[SEX[k]]; a = put(KIDS[k](f'kid_{k}1'), x, y, yaw, c[i % len(c)], offset=(i * 13) % 40, adjust=adj, step=step); emote(a, (T0, (mood or {}))); a.blink(F0 + 6 + i * 4); out[k] = a
-            q = bpy.data.collections.new('kid_' + k); [q.objects.link(o) for o in set(bpy.data.objects) - old if o.name in bpy.context.scene.collection.objects]; src.append((q, T.inverted()))
-        else: q, inv = src[(i * 5 + i // 7) % len(src)]; e = empty('k', ); e.instance_type = 'COLLECTION'; e.instance_collection = q; e.matrix_world = T @ inv
+            q = bpy.data.collections.new('kid_' + k); [q.objects.link(o) for o in set(bpy.data.objects) - old if o.name in bpy.context.scene.collection.objects]; src.append((q, T.inverted())); placed.append((x, y, i))
+        else: far = [min([math.hypot(x - a, y - b) for a, b, j in placed if j == n] or [9]) + rnd.uniform(0, .5) for n in range(len(src))]; n = far.index(max(far)); placed.append((x, y, n)); q, inv = src[n]; e = empty('k', ); e.instance_type = 'COLLECTION'; e.instance_collection = q; e.matrix_world = T @ inv
     return out
 
 
@@ -339,8 +367,8 @@ HOLD = lambda f: page((.0, -.47, 1.03 + .002 * math.sin(f * .2)), (0, -.62, .78)
 
 
 def s03():
-    m = seated(adjust={'Spine1': (-2, 0, 0), 'Neck': (-12, 0, 0), 'Head': (-8, 0, 0)}); lunch()[1].matrix_world = Matrix.Translation(PL0); n = note(.05); move(n, HOLD); ik(m, 'L', side(HOLD, -1, NW / 2 - .010, y=.012), (.7, .3, -1)); ik(m, 'R', side(HOLD, 1, NW / 2 - .010, y=.012), (-.7, .3, -1)); m.grip('L', PINCH); m.grip('R', PINCH); hall(detail=False); crowd(seats(), (0, -1), 'gd', skip=lambda x, y: y > -.5 or abs(x) > 2); B = HOLD(80)
-    cam([(2.72, B @ V((.008, .010, .290)), B @ V((0, .004, 0)), 22), (3.85, B @ V((.004, .004, .272)), B @ V((0, -.002, 0)), 22.5), (4.08, B @ V((.002, -.016, .200)), B @ V((0, -.022, 0)), 26), (4.35, B @ V((0, -.018, .190)), B @ V((0, -.026, 0)), 26)], shake=.003, rot=-2)
+    m = seated(adjust={'Spine1': (-2, 0, 0), 'Neck': (-12, 0, 0), 'Head': (-8, 0, 0)}); lunch()[1].matrix_world = Matrix.Translation(PL0); n = note(.05); move(n, HOLD); ik(m, 'L', side(HOLD, -1, NW / 2 - .010, y=-.006, out=.083), (.7, .3, -1)); ik(m, 'R', side(HOLD, 1, NW / 2 - .010, y=-.006, out=.083), (-.7, .3, -1)); m.grip('L', PINCH); m.grip('R', PINCH); hall(detail=False); crowd(seats(), (0, -1), 'gd', skip=lambda x, y: y > -.5 or abs(x) > 2); B = HOLD(80)
+    cam([(2.72, B @ V((.008, .010, .290)), B @ V((0, .004, 0)), 22), (3.85, B @ V((.004, .004, .272)), B @ V((0, -.002, 0)), 22.5), (4.08, B @ V((.002, -.010, .250)), B @ V((0, -.012, 0)), 23), (4.35, B @ V((0, -.012, .244)), B @ V((0, -.014, 0)), 23)], shake=.003, rot=-2)
 
 
 def s04():
@@ -357,7 +385,7 @@ def s05():
 
 
 def s06():
-    c = cook_(.05, -3.0, 180, 'm_walk_neutral', folder='xy', loop=True, offset=8, step=1, adjust={'Spine1': (3, 0, 0), 'Head': (4, 0, 0)}); anchor(c, .02, -2.95); emote(c, (T0, STERN)); c.grip('R', RELAX); c.grip('L', RELAX); m = seated(adjust={'Head': (-6, 0, 0)}); hall(); crowd(seats(), (0, -1.3), 'gdeb', skip=lambda x, y: y > .1 or abs(x) > 2); lunch()[1].matrix_world = Matrix.Translation(PL0); look(c, eyes(m)); look(m, eyes(c)); m.grip('L', RELAX); m.grip('R', RELAX)
+    c = cook_(.05, -3.0, 180, 'm_walk_neutral', folder='xy', loop=True, offset=8, step=1, adjust={'Spine1': (3, 0, 0), 'Head': (4, 0, 0)}); anchor(c, .02, -2.95); drape(c, 180); emote(c, (T0, STERN)); c.grip('R', RELAX); c.grip('L', RELAX); m = seated(adjust={'Head': (-6, 0, 0)}); hall(); crowd(seats(), (0, -1.3), 'gdeb', skip=lambda x, y: y > .1 or abs(x) > 2); lunch()[1].matrix_world = Matrix.Translation(PL0); look(c, eyes(m)); look(m, eyes(c)); m.grip('L', RELAX); m.grip('R', RELAX)
     cam([(6.65, (.34, .58, 1.42), (.02, -1.9, 1.30), 27), (7.75, (.30, .52, 1.36), (.02, -1.9, 1.36), 27)], shake=.007, rot=-1)
 
 
@@ -396,27 +424,28 @@ def s10():
 
 def thrown_tray(t):
     """Tray matrix: on the table, heaved up and over, then flying."""
-    k = ease(t, 12.42, 12.86); p = V((0, -.47, TOP + .012)).lerp(V((0, -.60, 1.36)), k); a = 78 * ease(t, 12.55, 12.92)
-    if t > 12.92: q = t - 12.92; p = V((0, -.60, 1.36)) + V((.25, -1.3, 2.9)) * q + V((0, 0, -4.9)) * q * q; a = 78 + 420 * q
+    k = ease(t, 12.42, 12.86); p = V((0, -.47, TOP + .012)).lerp(V((0, -.53, 1.33)), k); a = 78 * ease(t, 12.55, 12.92)
+    if t > 12.92: q = t - 12.92; p = V((0, -.53, 1.33)) + V((.25, -1.3, 2.9)) * q + V((0, 0, -4.9)) * q * q; a = 78 + 420 * q
     return Matrix.Translation(p) @ Matrix.Rotation(R(a), 4, 'X') @ Matrix.Rotation(math.pi, 4, 'Z')
 
 
 def s11():
     m = milo(0, .05, 0, step=1, adjust={'Spine': tw([(12.25, (24., 0., 0.)), (12.5, (30., 0., 0.)), (12.9, (-6., 0., 0.)), (13.65, (-8., 0., 0.))]), 'Neck': tw([(12.25, (-8., 0., 0.)), (12.9, (0., 0., 0.))]), 'Head': tw([(12.25, (-6., 0., 0.)), (12.8, (-6., 0., 0.)), (13.2, (-14., 0., 0.)), (13.65, (-16., 0., 0.))])}); up = tw([(12.25, -.24), (12.5, -.20), (12.85, 0.), (13.65, 0.)]); rise(m, lambda f: (0, 0, up(f)))
-    e = empty('mytray'); tray(e, (.055, .17, .33), k=0); W = lambda f: thrown_tray(f / FPS); move(e, W); emote(m, (T0, dict(TENSE, MouthPress=1.2)), (12.6, dict(ANGRY, MouthPress=1.0)), (12.95, dict(SCREAM, JawOpen=.4)), (13.3, SCREAM)); speak(m, 'tray', .5); m.P['auto'] = False; m.P['open'] = lambda t, g=tw([(12.98, 0.), (13.2, .95), (13.7, 1.0)]): g(t * FPS)
+    e = empty('mytray'); tray(e, (.055, .17, .33), k=0); W = lambda f: thrown_tray(f / FPS); move(e, W); emote(m, (T0, dict(TENSE, MouthPress=1.2)), (12.6, dict(ANGRY, MouthPress=1.0)), (12.95, dict(SCREAM, JawOpen=.4)), (13.3, SCREAM)); speak(m, 'tray', .5); m.P['auto'] = False; m.P['open'] = lambda t, g=tw([(12.98, 0.), (13.2, 1.4), (13.7, 1.45)]): g(t * FPS)
     for s, sx, h in (('R', 1, -1), ('L', -1, 1)):               # tray is turned half a circle: its +x is Milo's right
         g = side(W, sx, .200, y=.03); up_ = V((h * .36, -.16, 1.98)); inv = lambda f: ease(f / FPS, 12.90, 13.16)
         def tg(f, g=g, up_=up_, h=h): p, fd, n, _ = g(f if f / FPS < 12.92 else 12.92 * FPS); k = inv(f); return p.lerp(up_, k), V(fd).lerp(V((h * .15, -.1, 1)), k), V(n).lerp(V((-h * .3, -1, .1)), k), 1
         ik(m, s, tg, (h, .25, -.5)); m.grip(s, TRAYG)
         for f in range(F0 - 2, F1 + 3): m.grip(s, {i: tuple(a + (b - a) * inv(f) for a, b in zip(TRAYG[i], (SPREAD[i] if isinstance(SPREAD[i], tuple) else (SPREAD[i],) * 3))) for i in range(5)}, f)
-    rnd = random.Random(4); base = V((0, -.62, 1.42)); rest = {'spag': (.055, -.45, TOP + .03), 'apple': (-.14, -.42, TOP + .04), 'cup': (-.145, -.555, TOP + .06), 'ball': (.05, -.46, TOP + .07), 'sauce': (.05, -.45, TOP + .05), 'plate': (.055, -.45, TOP + .008)}
-    for i, (k, v) in enumerate((('plate', (.55, -1.0, 3.2)), ('spag', (-.45, -1.3, 3.1)), ('apple', (-.75, -.9, 3.5)), ('cup', (.85, -1.1, 2.7)), ('ball', (.10, -1.5, 3.7)), ('sauce', (.0, -1.4, 2.7)), ('ball', (-.25, -1.2, 2.5)), ('sauce', (.3, -.8, 3.3)))):
+    rnd = random.Random(4); base = V((0, -.62, 1.42)); rest = {'spag': (.055, -.45, TOP + .03), 'apple': (-.14, -.42, TOP + .04), 'cup': (-.145, -.555, TOP + .06), 'ball': (.05, -.46, TOP + .07), 'sauce': (.05, -.45, TOP + .05), 'mine': (.055, -.45, TOP + .008)}
+    for i, (k, v) in enumerate((('mine', (.55, -1.0, 3.2)), ('spag', (.70, -1.2, 3.3)), ('apple', (-.75, -.9, 3.5)), ('cup', (.85, -1.1, 2.7)), ('ball', (.10, -1.5, 3.7)), ('sauce', (.0, -1.4, 2.7)), ('ball', (.55, -1.0, 2.6)), ('sauce', (.3, -.8, 3.3)))):
         o = food(k); r0 = V(rest[k]) - V((0, -.47, TOP + .012)); r0 = Matrix.Rotation(math.pi, 4, 'Z') @ r0; tl = 12.80 + .015 * i; P1 = W(tl * FPS) @ r0; sp = tuple(rnd.uniform(-9, 9) for _ in range(3))
         for f in range(F0 - 2, F1 + 3):
             t = f / FPS; ro = Matrix.Rotation(R(78 * ease(t, 12.55, 12.92)), 4, 'X')
-            if t <= tl: M = W(f) @ Matrix.Translation(r0) if k != 'plate' else W(f) @ Matrix.Translation(r0)
+            if t <= tl: M = W(f) @ Matrix.Translation(r0)
             else: q = t - tl; M = Matrix.Translation(P1 + V(v) * q + V((0, 0, -4.9)) * q * q) @ Euler([s * q for s in sp]).to_matrix().to_4x4() @ W(tl * FPS).to_3x3().to_4x4()
             set_key(o, f, M)
+            if k in ('spag', 'ball', 'sauce'): o.scale = (.02 + .98 * ease(t, tl - .02, tl + .16),) * 3; o.keyframe_insert('scale', frame=f)      # loose pieces burst out of the plate
     hall(); crowd(seats(), (0, 1.5), 'cbgdafhl', gaze=(0, 0, 1.4), mood=dict(SHOCK, JawOpen=.3)); look(m, (0, V((0, -3.2, 1.35))), (12.95, V((0, -3.2, 2.0))))
     cam([(12.25, (-.55, -2.05, 1.06), (0, -.10, 1.20), 27), (12.75, (-.45, -1.95, 1.04), (0, -.15, 1.32), 26), (13.65, (-.24, -1.42, 1.18), (0, -.05, 1.60), 28)], shake=.014, rot=-4)
 
@@ -429,8 +458,8 @@ def upright(m, t, amp=.03):
 
 
 def s12():
-    m = milo(0, .03, 0, step=1, z=.463, adjust={'Spine1': tw([(13.65, (4., 0., 0.)), (13.9, (-10., 0., 0.)), (14.75, (-6., 0., 0.))]), 'Neck': (-4, 0, 0), 'Head': tw([(13.65, (0., 0., 0.)), (13.85, (-4., 0., 0.)), (14.15, (2., 7., 0.)), (14.75, (0., -5., 0.))])}); emote(m, (T0, SCREAM), (T1, SCREAM)); speak(m, 'fight', 1.25, .85); m.P['auto'] = False; m.P['open'] = lambda f, g=tw([(13.6, .9), (13.75, .55), (13.95, 1.05), (14.1, .8), (14.3, 1.1), (14.75, .9)]): g(f * FPS); upright(m, 0)
-    hall(); K = crowd(aisles(), (0, .8), 'cgdab', clips=RIOT, mood=GLEE, skip=lambda x, y: abs(x) < .55 and y < 1.5); storm(44, 3, (-1.5, 1.5, -.6, 2.2), avoid=((-.1, -.6, 1.8), .5)); look(m, V((0, -3.2, 1.7)))
+    m = milo(0, .03, 0, step=1, z=.463, adjust={'Spine1': tw([(13.65, (4., 0., 0.)), (13.9, (-10., 0., 0.)), (14.75, (-6., 0., 0.))]), 'Neck': (-4, 0, 0), 'Head': tw([(13.65, (0., 0., 0.)), (13.85, (-4., 0., 0.)), (14.15, (2., 7., 0.)), (14.75, (0., -5., 0.))])}); emote(m, (T0, SCREAM), (T1, SCREAM)); speak(m, 'fight', 1.25, .85); m.P['auto'] = False; m.P['open'] = lambda f, g=tw([(13.6, 1.35), (13.75, .9), (13.95, 1.6), (14.1, 1.2), (14.3, 1.7), (14.75, 1.3)]): g(f * FPS); upright(m, 0)
+    hall(); K = crowd(aisles(), (0, .8), 'cgdab', clips=RIOT, mood=GLEE, skip=lambda x, y: abs(x) < .55 and y < 1.5); storm(44, 3, (-1.5, 1.5, -.6, 2.2), lane=((-.32, -1.65), (-.22, -1.2), (-.12, -.8), (-.05, -.4), (0, -.05))); look(m, V((0, -3.2, 1.7)))
     for i, (k, a, b, t) in enumerate((('spag', (.8, .9, 1.4), (-.75, -1.0, 1.75), 13.55), ('peas', (-.9, .5, 1.3), (.55, -.9, 2.1), 13.8), ('ball', (.9, -.2, 1.2), (-.5, .6, 2.4), 13.95), ('roll', (-1.0, .8, 1.5), (.65, -.6, 1.6), 14.15), ('mash', (.9, 1.2, 1.6), (-.7, .4, 2.5), 13.5), ('apple', (-1.1, .9, 1.7), (.6, .5, 2.6), 13.65), ('peas', (.9, .7, 1.6), (-.6, .3, 2.3), 13.9), ('spag', (-1.0, .7, 1.8), (.7, .4, 2.4), 14.0), ('carton', (.9, 1.0, 1.8), (-.6, .5, 2.5), 14.2))): toss(k, a, b, t, .75, spin=(7, -5, 4))
     cam([(13.65, (-.34, -1.75, 1.10), (0, -.02, 2.02), 29), (14.0, (-.24, -1.36, 1.30), (0, -.04, 2.08), 31), (14.75, (-.12, -1.16, 1.40), (0, -.04, 2.09), 33)], shake=.018, rot=-5)
 
@@ -497,7 +526,7 @@ def s30():
 
 def s19():
     m = milo(3.66, -3.08, 0, step=1); BD = lambda f: page((3.345 + .001 * math.sin(f * .3), -3.55, 1.455 + .03 * (1 - ease(f / FPS, 21.7, 22.1)) * -4), (.0, .12, 1), (-.02, 1, -.10)); n = note(.05); move(n, BD); ik(m, 'R', pinch(BD, h=NH, x=-.045, lean=24), (-.8, .1, -1)); m.grip('R', PINCH); m.grip('L', RELAX); hall(detail=False)
-    cam([(21.85, (3.34, -3.10, 1.62), (3.44, -5.14, 1.33), 25), (23.4, (3.36, -3.16, 1.61), (3.44, -5.14, 1.29), 27)], shake=.004, rot=0)
+    cam([(21.85, (3.34, -3.10, 1.62), (3.44, -5.14, 1.33), 25), (23.4, (3.335, -3.12, 1.615), (3.40, -5.14, 1.31), 25.5)], shake=.004, rot=0)
 
 
 def s20():
@@ -525,7 +554,7 @@ def give(m, plate_=True):
 def s22():
     m = milo(*MP, step=1, adjust={'Head': tw([(25.6, (4., 0., 0.)), (26.6, (-2., 0., 0.)), (27.4, (0., 0., 4.))])}); stain(m, MESSY); give(m); b = boss(*HP, 'm_idle_angry_02', step=1, tone=(1.15, .72, .64), adjust={'Head': tw([(25.6, (-4., 0., 0.)), (26.3, (0., 0., 0.)), (26.75, (14., 0., 0.)), (27.1, (8., 0., 0.)), (27.4, (0., 0., 0.))]), 'Spine1': tw([(26.4, (0., 0., 0.)), (26.9, (-7., 0., 0.))])}); stain(b, SUIT); b.grip('L', FIST); b.grip('R', FIST)
     emote(m, (T0, dict(SMIRK, EyeSquint=.5)), (T1, SMIRK)); speak(m, 'held', .8); emote(b, (T0, ANGRY), (26.6, ANGRY), (27.0, dict(SHOCK, JawOpen=.12)), (27.4, NERV)); hall(); crowd(aisles(5), (0, .8), 'cgd', clips={'m': ['m_idle_nervous_01'], 'f': ['f_idle_nervous_01']}, skip=lambda x, y: x > 1.6 or y < -.2, gaze=(3.5, -2.9, 1.4)); mess(10, 9, (2, 5.5, -4.4, -2)); look(m, eyes(b)); look(b, (0, eyes(m)), (26.55, mid(offer)), (27.15, eyes(m)))
-    cam([(25.6, (3.62, -.98, 1.52), (3.50, -2.95, 1.36), 25), (27.4, (3.50, -1.16, 1.52), (3.50, -2.95, 1.42), 27)], shake=.006, rot=1)
+    cam([(25.6, (3.68, -.92, 1.52), (3.55, -2.95, 1.36), 24), (27.4, (3.58, -1.02, 1.52), (3.55, -2.95, 1.42), 25)], shake=.006, rot=1)
 
 
 def s23():
@@ -544,7 +573,7 @@ def s24():
 
 def s25():
     b = boss(4.45, -2.95, -90, 'm_idle_nervous_01', step=1, tone='white', adjust={'Spine1': tw([(29.1, (-3., 0., 0.)), (29.7, (10., 0., 0.)), (30.3, (18., 0., 0.))]), 'Head': tw([(29.1, (0., 0., 0.)), (29.5, (14., 0., 0.)), (30.2, (26., 0., 0.))])}); stain(b, SUIT); emote(b, (T0, FEAR), (29.6, dict(FEAR, JawOpen=.5))); d = slip('deed', art_deed(), .17, .22, .006)
-    pts = [(29.1, (4.30, -2.90, 1.12)), (29.35, (4.20, -2.92, 1.06)), (29.6, (4.02, -2.78, .72)), (29.85, (4.06, -3.02, .36)), (30.05, (3.92, -2.90, .012)), (30.4, (3.90, -2.90, .012))]; pos = tw(pts); an = tw([(29.1, (80., 0.)), (29.35, (70., 10.)), (29.6, (25., -32.)), (29.85, (20., 30.)), (30.05, (0., 0.)), (30.4, (0., 0.))])
+    pts = [(29.1, (4.235, -2.90, 1.12)), (29.35, (4.17, -2.92, 1.06)), (29.6, (4.02, -2.78, .72)), (29.85, (4.06, -3.02, .36)), (30.05, (3.92, -2.90, .012)), (30.4, (3.90, -2.90, .012))]; pos = tw(pts); an = tw([(29.1, (80., 0.)), (29.35, (70., 10.)), (29.6, (25., -32.)), (29.85, (20., 30.)), (30.05, (0., 0.)), (30.4, (0., 0.))])
     P = {f: V(pos(f)) for f in range(F0 - 8, F1 + 9)}; S_ = {f: sum((P[max(F0 - 8, min(F1 + 8, f + k))] * w for k, w in ((-2, .1), (-1, .2), (0, .4), (1, .2), (2, .1))), V()) for f in P}
     up = page((0, 0, 0), (1, 0, 0), (0, 0, 1))
     move(d, lambda f: Matrix.Translation(S_[f]) @ Matrix.Rotation(R(an(f)[1]), 4, 'X') @ Matrix.Rotation(R(-an(f)[0]), 4, 'Y') @ up)
@@ -597,8 +626,8 @@ def helper_bg(thumb=True):
 
 def s28():
     m = milo(*MM, step=1, adjust={'Spine': tw([(32.85, (14., -8., 0.)), (33.25, (16., 9., 0.)), (33.65, (14., -8., 0.)), (34.05, (15., 8., 0.)), (34.5, (12., -4., 0.))]), 'Neck': (6, 0, 0), 'Head': tw([(32.85, (14., 4., 0.)), (33.3, (-4., 0., 0.)), (33.55, (2., 0., 6.)), (34.0, (16., 0., 0.)), (34.5, (4., 0., 0.))])}); stain(m, MESSY); fr = frame_at(*MM); sw = tw([(32.85, -.26), (33.25, .26), (33.65, -.26), (34.05, .24), (34.5, -.1)]); M = mop(lambda f: fr @ V((-.02 + sw(f), -.80, .012)), lambda f: fr @ V((.02 + sw(f) * .15, -.33, 1.30))); q = fr.to_3x3()
-    ik(m, 'L', rod_hand(M, 1.24, 1), q @ V((1, .1, -.4))); ik(m, 'R', rod_hand(M, 1.0, -1), q @ V((-1, .2, -.3))); m.grip('L', ROD); m.grip('R', ROD); emote(m, (T0, dict(MouthPress=.8, MouthFrown=.8, BrowInnerUp=.8)), (33.3, dict(SAD, EyeSquint=.2)), (33.9, dict(MouthPress=1.1, MouthShrugLower=1, BrowInnerUp=1.2)), (34.5, dict(MouthPress=.8, BrowInnerUp=.6))); speak(m, 'andme'); speak(m, 'week'); hall(); mess(22, 15, (1.4, 4.6, -3.3, -1.3)); C_ = V((4.2, -2.5, 1.45)); look(m, (0, mid(M)), (33.12, C_), (33.85, mid(M)), (34.25, C_))
-    cam([(32.85, (4.75, -2.80, 1.10), (2.55, -2.27, .84), 24), (34.5, (4.15, -2.66, 1.28), (2.42, -2.26, 1.12), 26)], shake=.006, rot=-1)
+    ik(m, 'L', rod_hand(M, 1.28, 1), q @ V((1, .1, -.4))); ik(m, 'R', rod_hand(M, 1.09, -1), q @ V((-1, .2, -.3))); m.grip('L', ROD); m.grip('R', ROD); emote(m, (T0, dict(MouthPress=.8, MouthFrown=.8, BrowInnerUp=.8)), (33.3, dict(SAD, EyeSquint=.2)), (33.9, dict(MouthPress=1.1, MouthShrugLower=1, BrowInnerUp=1.2)), (34.5, dict(MouthPress=.8, BrowInnerUp=.6))); speak(m, 'andme'); speak(m, 'week'); hall(); mess(22, 15, (1.4, 4.6, -3.3, -1.3)); C_ = V((4.2, -2.5, 1.45)); look(m, (0, mid(M)), (33.12, C_), (33.85, mid(M)), (34.25, C_))
+    cam([(32.85, (4.75, -2.80, 1.10), (2.55, -2.27, .84), 24), (34.5, (4.55, -2.74, 1.20), (2.50, -2.26, .93), 24.5)], shake=.006, rot=-1)
 
 
 def s29():
