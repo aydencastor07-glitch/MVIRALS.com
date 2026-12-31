@@ -7,6 +7,11 @@ SAY = {'i': 'aa I', 'found': 'FF aa U nn', 'a': 'E', 'wallet': 'U O nn E DD', 'o
        'but': 'PP aa DD', 'that': 'TH aa DD', 'jacket': 'CH aa KK E DD', "i've": 'aa I FF', 'never': 'nn E FF RR', 'worn': 'U O RR nn', 'it': 'I DD', 'and': 'aa nn DD', 'back': 'PP aa KK', 'two': 'DD U', 'words': 'U RR DD SS', 'find': 'FF aa I nn DD', 'him': 'I PP', "should've": 'CH U DD FF', 'called': 'KK O nn DD',
        'police': 'PP O nn I SS', 'went': 'U E nn DD', 'there': 'TH E RR', 'instead': 'I nn SS DD E DD', 'oh': 'O U', 'god': 'KK O DD', "it's": 'I DD SS', 'you': 'I U', 'why': 'U aa I', 'do': 'DD U', 'have': 'aa FF', "that's": 'TH aa DD SS', 'not': 'nn O DD', 'in': 'I nn', 'mom': 'PP O PP', 'who': 'U', 'is': 'I SS',
        'your': 'I O RR', 'twin': 'DD U I nn', 'were': 'U RR', 'separated': 'SS E PP aa RR E I DD E DD', 'as': 'aa SS', 'babies': 'PP E I PP I SS', 'we': 'U I', 'looked': 'nn U KK DD', 'for': 'FF O RR', 'everywhere': 'E FF RR I U E RR', 'brother': 'PP RR aa TH RR', 'wait': 'U E I DD', "where's": 'U E RR SS', 'hair': 'E RR'}
+SAY.update({'school': 'SS KK U nn', 'canteen': 'KK aa nn DD I nn', 'when': 'U E nn', 'note': 'nn O U DD', 'under': 'aa nn DD RR', 'plate': 'PP nn E I DD', "don't": 'DD O U nn DD', 'eat': 'I DD', "he's": 'I SS', 'watching': 'U O CH I nn', 'up': 'aa PP', 'behind': 'PP I aa I nn DD', 'counter': 'KK aa U nn DD RR', 'new': 'nn I U', 'cook': 'KK U KK',
+            "wouldn't": 'U DD nn DD', 'take': 'DD E I KK', 'his': 'I SS', 'off': 'O FF', 'hungry': 'aa nn KK RR I', 'really': 'RR I nn I', 'sir': 'SS E RR', 'all': 'O nn', 'around': 'E RR aa U nn DD', 'three': 'TH RR I', 'hundred': 'aa nn DD RR DD', 'kids': 'KK I DD SS', 'about': 'E PP aa U DD', 'to': 'DD U', 'flipped': 'FF nn I PP DD', 'tray': 'DD RR E I',
+            'screamed': 'SS KK RR I PP DD', 'food': 'FF U U DD', 'fight': 'FF aa I DD', 'seconds': 'SS E KK nn SS', 'flying': 'FF nn aa I nn', 'headmaster': 'E DD PP aa SS DD RR', 'burst': 'PP E RR SS DD', 'red': 'RR E DD', 'with': 'U I TH', 'rage': 'RR E I CH', 'did': 'DD I DD', 'this': 'TH I SS', 'then': 'TH E nn', 'saw': 'SS O', 'menu': 'PP E nn I U', 'wall': 'U O nn',
+            'same': 'SS E I PP', 'handwriting': 'aa nn DD RR aa I DD I nn', "wasn't": 'U aa SS nn DD', 'danger': 'DD E I nn CH RR', 'he': 'I', 'warning': 'U O RR nn I nn', 'us': 'aa SS', 'so': 'SS O U', 'held': 'E nn DD', 'out': 'aa U DD', 'one': 'U aa nn', 'bite': 'PP aa I DD', 'backed': 'PP aa KK DD', 'away': 'E U E I', 'wanted': 'U O nn DD DD', 'make': 'PP E I KK',
+            'sick': 'SS I KK', 'shut': 'CH aa DD', 'sell': 'SS E nn', 'land': 'nn aa nn DD', 'took': 'DD U KK', "week's": 'U I KK SS', 'detention': 'DD I DD E nn CH nn', 'would': 'U U DD', 'punished': 'PP aa nn I CH DD'})
 AMP = dict(aa=.78, O=.85, E=.66, I=.60, U=.85, PP=1.0, FF=.85, TH=.55, DD=.42, nn=.42, KK=.38, SS=.50, CH=.70, RR=.48); VOW = {'aa', 'O', 'E', 'I', 'U'}
 OPEN = dict(aa=1, O=.8, E=.6, I=.32, U=.28, PP=0, FF=.06, TH=.22, DD=.2, nn=.24, KK=.3, SS=.1, CH=.2, RR=.28)
 TALK = dict(JawOpen=1, MouthPress=1, MouthFrown=.6, MouthSmile=.35, MouthStretch=.6, MouthShrugLower=.8, MouthDimple=.4, MouthUpperUp=.6, MouthLowerDown=.6)      # how much speech takes over these
@@ -90,7 +95,7 @@ def finish(a, f0, f1, fps, loud, seed=0):
             s = n.replace('Left', '').replace('Right', '')
             if s in TALK: e[n] *= 1 - TALK[s] * talk
         jaw = P['jaw'] * sum(OPEN[x] * v for x, v in vis.items()) / max(.35, tot) * (.5 + .5 * ld) * talk * (1 - lips)
-        e['JawOpen'] = e.get('JawOpen', 0) + jaw
+        e['JawOpen'] = max(e.get('JawOpen', 0) + jaw, P['open'](t) * (1 - .9 * lips) if 'open' in P else 0)      # a shout keeps the mouth wide between consonants
         for n, g in (('MouthLowerDownLeft', 1.5), ('MouthLowerDownRight', 1.5), ('MouthUpperUpLeft', .8), ('MouthUpperUpRight', .8)): e[n] = e.get(n, 0) + g * jaw
         bv = _blinkv(bl, t, fps); pv = pitchv.get(f, 0); bv = max(bv, P.get('shut', lambda t: 0)(t)); lid = max(0, -pv - 3) * .017
         for n in list(e):

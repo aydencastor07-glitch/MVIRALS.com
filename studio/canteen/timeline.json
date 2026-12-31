@@ -1,0 +1,181 @@
+{
+ "tempo": 1.15,
+ "total": 35.971,
+ "segments": {
+  "found": {
+   "voice": "milo",
+   "src": 0.03,
+   "out": 2.99,
+   "start": 0,
+   "end": 2.574
+  },
+  "dont": {
+   "voice": "milo",
+   "src": 3.42,
+   "out": 4.16,
+   "start": 2.765,
+   "end": 3.409
+  },
+  "watch": {
+   "voice": "milo",
+   "src": 4.49,
+   "out": 5.26,
+   "start": 3.522,
+   "end": 4.191
+  },
+  "look": {
+   "voice": "milo",
+   "src": 6.0,
+   "out": 6.82,
+   "start": 4.487,
+   "end": 5.2
+  },
+  "behind": {
+   "voice": "milo",
+   "src": 7.02,
+   "out": 9.71,
+   "start": 5.322,
+   "end": 7.661
+  },
+  "hungry": {
+   "voice": "cook",
+   "src": 2.38,
+   "out": 3.36,
+   "start": 7.922,
+   "end": 8.774
+  },
+  "notreally": {
+   "voice": "milo",
+   "src": 11.385,
+   "out": 12.54,
+   "start": 8.913,
+   "end": 9.917
+  },
+  "kids": {
+   "voice": "milo",
+   "src": 12.8,
+   "out": 15.205,
+   "start": 10.091,
+   "end": 12.183
+  },
+  "tray": {
+   "voice": "milo",
+   "src": 16.398,
+   "out": 17.93,
+   "start": 12.322,
+   "end": 13.654
+  },
+  "fight": {
+   "voice": "milo",
+   "src": 18.09,
+   "out": 19.2,
+   "start": 13.715,
+   "end": 14.68
+  },
+  "flying": {
+   "voice": "milo",
+   "src": 19.37,
+   "out": 21.74,
+   "start": 14.837,
+   "end": 16.897
+  },
+  "burst": {
+   "voice": "milo",
+   "src": 21.92,
+   "out": 24.14,
+   "start": 17.002,
+   "end": 18.932
+  },
+  "who": {
+   "voice": "head",
+   "src": 0.085,
+   "out": 1.46,
+   "start": 19.063,
+   "end": 20.258
+  },
+  "menu": {
+   "voice": "milo",
+   "src": 24.37,
+   "out": 25.85,
+   "start": 20.502,
+   "end": 21.789
+  },
+  "same": {
+   "voice": "milo",
+   "src": 26.15,
+   "out": 27.75,
+   "start": 21.91,
+   "end": 23.302
+  },
+  "cook": {
+   "voice": "milo",
+   "src": 28.02,
+   "out": 29.26,
+   "start": 23.476,
+   "end": 24.554
+  },
+  "warn": {
+   "voice": "milo",
+   "src": 29.42,
+   "out": 30.43,
+   "start": 24.641,
+   "end": 25.519
+  },
+  "held": {
+   "voice": "milo",
+   "src": 30.61,
+   "out": 32.49,
+   "start": 25.71,
+   "end": 27.345
+  },
+  "bite": {
+   "voice": "milo",
+   "src": 32.71,
+   "out": 33.49,
+   "start": 27.467,
+   "end": 28.145
+  },
+  "back": {
+   "voice": "milo",
+   "src": 33.77,
+   "out": 34.51,
+   "start": 28.406,
+   "end": 29.05
+  },
+  "sick": {
+   "voice": "milo",
+   "src": 34.77,
+   "out": 37.74,
+   "start": 29.137,
+   "end": 31.719
+  },
+  "police": {
+   "voice": "milo",
+   "src": 38.02,
+   "out": 39.1,
+   "start": 31.806,
+   "end": 32.745
+  },
+  "andme": {
+   "voice": "milo",
+   "src": 39.34,
+   "out": 39.9,
+   "start": 32.919,
+   "end": 33.406
+  },
+  "week": {
+   "voice": "milo",
+   "src": 40.09,
+   "out": 41.18,
+   "start": 33.493,
+   "end": 34.441
+  },
+  "would": {
+   "voice": "milo",
+   "src": 41.36,
+   "out": 42.49,
+   "start": 34.597,
+   "end": 35.58
+  }
+ }
+}

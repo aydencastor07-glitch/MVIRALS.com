@@ -20,7 +20,7 @@ def _material(name, base, skin=False, alpha=False):
     b = next(n for n in N if n.type == 'BSDF_PRINCIPLED')
 
     def img(suffix, raw):
-        p = next((q for q in (f'{base}_{suffix}.png', f'{base}_{suffix}.tga') if os.path.exists(q)), '')
+        p = next((q for q in (f'{base}_{suffix}.png', f'{base}_{suffix}.tga', f'{base}_{suffix}_a.tga') if os.path.exists(q)), '')
         if not p:
             return None
         t = N.new('ShaderNodeTexImage')
@@ -90,7 +90,7 @@ class Actor:
         self.mats = {}
         for i, m in enumerate(self.mesh.data.materials):
             kind = m.name.split('.')[0].split('_')[-1]
-            base = f"{d}/Textures/{m.name.split('.')[0]}"
+            base = f"{d}/Textures/{m.name.split('.')[0].replace('_A_', '_')}"
             self.mats[kind] = self.mesh.data.materials[i] = _material(f'{name}_{kind}', base, kind == 'head', kind == 'opacity')
         self.mesh.data.polygons.foreach_set('use_smooth', [True] * len(self.mesh.data.polygons))
         self.keys = self.mesh.data.shape_keys.key_blocks
@@ -128,6 +128,8 @@ class Actor:
             m = _material(self.name + '_skin', texture_base, True)
             for j in range(len(h.data.materials)): h.data.materials[j] = m
             self.mats['head'] = m
+        else: self.mats['head'] = other.mats['head']
+        if other.mats.get('opacity') in list(h.data.materials): self.mats['opacity'] = other.mats['opacity']
         mw = h.matrix_world.copy()
         h.parent = self.arm; h.matrix_world = mw
         for md in h.modifiers:
